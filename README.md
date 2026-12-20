@@ -163,10 +163,9 @@ Response:
 ### Current limitations
 
 - No authentication or authorization.
-- No search or filtering functionality.
-- No frontend editing interface.
-- No pagination for large datasets.
-- Database schema contains only a single entity (`Person`).
+- The frontend currently supports creating, listing, searching, paginating, and editing people, but does not yet expose a delete action. The REST API does support deleting one person or clearing the people table.
+- Angular tests are currently basic component/service smoke tests; interaction-level coverage for forms, editing, search, and pagination remains to be added.
+- The `animals` table is initialized in SQLite but is not exposed through the REST API.
 
 ### Why implement this?
 
