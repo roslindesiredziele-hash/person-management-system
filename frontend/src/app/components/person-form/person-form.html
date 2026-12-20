@@ -1,36 +1,38 @@
 <h2>Add New Person</h2>
 
-<form [formGroup]="persForm" (ngSubmit)="onSubmit()">
-
+<form [formGroup]="persForm" (ngSubmit)="onSubmit()" novalidate>
   <div class="form-group">
     <label for="im">Name</label>
-    <input
-      id="im"
-      type="text"
-      formControlName="name"
-    />
+    <input id="im" type="text" formControlName="name" required
+      [attr.aria-invalid]="persForm.controls.name.invalid && persForm.controls.name.touched" />
+    @if (persForm.controls.name.touched && persForm.controls.name.invalid) {
+      <p class="validation-error" role="alert">Enter a name containing at least one non-space character.</p>
+    }
   </div>
 
   <div class="form-group">
     <label for="naz">Surname</label>
-    <input
-      id="naz"
-      type="text"
-      formControlName="surname"
-    />
+    <input id="naz" type="text" formControlName="surname" required
+      [attr.aria-invalid]="persForm.controls.surname.invalid && persForm.controls.surname.touched" />
+    @if (persForm.controls.surname.touched && persForm.controls.surname.invalid) {
+      <p class="validation-error" role="alert">Enter a surname containing at least one non-space character.</p>
+    }
   </div>
 
   <div class="form-group">
     <label for="ag">Age</label>
-    <input
-      id="ag"
-      type="number"
-      formControlName="age"
-    />
+    <input id="ag" type="number" formControlName="age" min="0" step="1" required
+      [attr.aria-invalid]="persForm.controls.age.invalid && persForm.controls.age.touched" />
+    @if (persForm.controls.age.touched && persForm.controls.age.invalid) {
+      <p class="validation-error" role="alert">Age must be a non-negative whole number.</p>
+    }
   </div>
 
-  <button type="submit">
-    Add Person
-  </button>
+  @if (errorMessage) {
+    <p role="alert">{{ errorMessage }}</p>
+  }
 
+  <button type="submit" [disabled]="persForm.invalid || submitting">
+    {{ submitting ? 'Saving…' : 'Add Person' }}
+  </button>
 </form>

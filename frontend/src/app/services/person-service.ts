@@ -31,6 +31,12 @@ export class PersonService {
         );
     }
 
+    deletePerson(id: number): Observable<{ message: string }> {
+        return this.http.delete<{ message: string }>(`${this.url}/${id}`).pipe(
+            tap(() => this.loadPeople())
+        );
+    }
+
     savePerson(pers: Person): Observable<Person> {
         return this.http.post<Person>(this.url,pers).pipe(
             tap(

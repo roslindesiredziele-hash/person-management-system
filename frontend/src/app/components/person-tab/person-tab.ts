@@ -70,6 +70,19 @@ export class PersonTab {
     });
   }
 
+  protected deletePerson(person: Person): void {
+    if (!Number.isInteger(person.id)) return;
+
+    this.errorMessage = '';
+    this.personServ.deletePerson(person.id!).subscribe({
+      next: () => {
+        if (this.editingId === person.id) this.cancelEdit();
+        this.page = 1;
+      },
+      error: () => this.errorMessage = 'Unable to delete this person. Please try again.'
+    });
+  }
+
   protected previousPage(): void {
     this.page = Math.max(1, this.page - 1);
   }

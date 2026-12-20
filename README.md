@@ -8,14 +8,16 @@ This is a learning project built to practise full-stack development with Angular
 
 - Full CRUD operations through a REST API
 - Angular frontend built with standalone components
-- Reactive Forms for creating records
+- Frontend create, list, search, pagination, edit, and delete interactions
+- Reactive Forms with required-field and non-negative whole-number validation
 - Angular Signals for state management
 - SQLite database persistence
 - Express.js backend with route-based architecture
 - Validation of incoming requests
 - Faker-powered sample data generation
 - Delete single records or clear the entire database
-- Automated CRUD integration tests using Vitest and Supertest
+- Backend CRUD integration tests using Vitest and Supertest with an in-memory SQLite database
+- Angular interaction tests for form submission, search, pagination, editing, validation, and deletion
 
 ### Files
 
@@ -33,7 +35,9 @@ This is a learning project built to practise full-stack development with Angular
 
 The SQLite database is created and initialized by `src/db.ts` when the backend
 starts. It is not committed; run the sample-data generator if you want seeded
-records.
+records. The backend accepts `DATABASE_PATH` to select a database file; tests set
+it to `:memory:` before importing the application, so test requests cannot alter
+the developer's `data/app.sqlite3` database.
 
 ### Requirements
 
@@ -154,7 +158,7 @@ Response:
 
 - IDs are generated automatically using SQLite AUTOINCREMENT.
 - Names and surnames cannot be empty.
-- Age must be a non-negative number.
+- Age must be a non-negative number; the frontend additionally requires a whole number.
 - Pet names are optional.
 - Invalid requests return appropriate HTTP status codes.
 - DELETE `/api/persons` removes all records and resets the ID sequence.
@@ -163,8 +167,8 @@ Response:
 ### Current limitations
 
 - No authentication or authorization.
-- The frontend currently supports creating, listing, searching, paginating, and editing people, but does not yet expose a delete action. The REST API does support deleting one person or clearing the people table.
-- Angular tests are currently basic component/service smoke tests; interaction-level coverage for forms, editing, search, and pagination remains to be added.
+- The frontend does not currently expose a button for clearing the entire people table; single-record deletion is available.
+- Backend tests use an isolated in-memory SQLite database. The normal application database remains file-backed.
 - The `animals` table is initialized in SQLite but is not exposed through the REST API.
 
 ### Why implement this?
