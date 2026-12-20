@@ -122,7 +122,8 @@ describe('PersonTab', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Page 2 of 2');
-    expect(fixture.nativeElement.textContent).toContain('Person11');
-    expect(fixture.nativeElement.textContent).not.toContain('Person1Example');
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('Person11');
   });
 });
