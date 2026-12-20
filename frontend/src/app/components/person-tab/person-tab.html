@@ -34,7 +34,10 @@
           <td>{{ p.surname }}</td>
           <td>{{ p.age }}</td>
           <td>{{ p.pet || '---' }}</td>
-          <td><button type="button" (click)="startEdit(p)">Edit</button></td>
+          <td>
+            <button type="button" (click)="startEdit(p)">Edit</button>
+            <button type="button" (click)="deletePerson(p)" [attr.aria-label]="'Delete ' + p.name + ' ' + p.surname">Delete</button>
+          </td>
         }
       </tr>
     } @empty {
