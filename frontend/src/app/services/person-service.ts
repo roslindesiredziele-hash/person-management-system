@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
-import { Service, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { Person } from '../models/person_model-Front';
 import { Observable, tap } from 'rxjs';
 
-@Service()
+@Injectable({ providedIn: 'root' })
 export class PersonService {
     private readonly http = inject(HttpClient);
     private readonly url = "api/persons";
@@ -22,6 +22,12 @@ export class PersonService {
                     console.error("problem with getting data:");
                 }
             }
+        );
+    }
+
+    updatePerson(id: number, pers: Person): Observable<Person> {
+        return this.http.put<Person>(`${this.url}/${id}`, pers).pipe(
+            tap(() => this.loadPeople())
         );
     }
 
