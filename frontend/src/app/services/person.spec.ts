@@ -6,6 +6,7 @@ describe('PersonService', () => {
   let service: PersonService;
 
   beforeEach(() => {
+    TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [provideHttpClient()],
     });
