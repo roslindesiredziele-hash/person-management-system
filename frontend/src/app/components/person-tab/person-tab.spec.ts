@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PersonTab } from './person-tab';
+import { PersonService } from '../../services/person-service';
 
 const people = [
   { id: 1, name: 'Ada', surname: 'Lovelace', age: 36, pet: 'cat' },
@@ -102,17 +103,26 @@ describe('PersonTab', () => {
     expect(fixture.nativeElement.textContent).toContain('Grace');
   });
 
-  it('paginates the filtered list', () => {
+  it('paginates the people list', () => {
     const manyPeople = Array.from({ length: 11 }, (_, index) => ({
       id: index + 1,
       name: `Person${index + 1}`,
       surname: 'Example',
       age: 20,
     }));
-    // Replace the initial in-memory list through the component's service refresh.
-    const reload = httpTesting.expectNone('api/persons/refresh');
-    expect(reload).toBeUndefined();
-    expect(fixture.nativeElement.textContent).toContain('Page 1 of 1');
-    expect(manyPeople.length).toBe(11);
+
+    TestBed.inject(PersonService).loadPeople();
+    httpTesting.expectOne('api/persons').flush(manyPeople);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Page 1 of 2');
+    const next = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: Element) => button.textContent?.trim() === 'Next') as HTMLButtonElement;
+    next.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Page 2 of 2');
+    expect(fixture.nativeElement.textContent).toContain('Person11');
+    expect(fixture.nativeElement.textContent).not.toContain('Person1Example');
   });
 });
