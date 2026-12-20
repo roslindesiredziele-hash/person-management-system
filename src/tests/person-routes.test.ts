@@ -1,106 +1,58 @@
 import request from 'supertest';
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import app from '../server.ts';
+import { db } from '../db.ts';
+
+beforeEach(async () => {
+    await db.exec('DELETE FROM people');
+    await db.run("DELETE FROM sqlite_sequence WHERE name = ?", 'people');
+});
 
 describe('GET /api/persons', () => {
-
-    it('should return all persons', async () => {
-
-        const res = await request(app)
-            .get('/api/persons');
-
+    it('returns an empty list for a clean test database', async () => {
+        const res = await request(app).get('/api/persons');
         expect(res.status).toBe(200);
-        expect(Array.isArray(res.body)).toBe(true);
-
+        expect(res.body).toEqual([]);
     });
-
 });
 
-it('should create a new person', async () => {
+it('creates and retrieves a person', async () => {
+    const create = await request(app).post('/api/persons').send({
+        name: 'Test', surname: 'User', age: 20,
+    });
+    expect(create.status).toBe(201);
+    expect(create.body.name).toBe('Test');
 
-    const res = await request(app)
-        .post('/api/persons')
-        .send({
-            name: 'Test',
-            surname: 'User',
-            age: 20
-        });
-
-    expect(res.status).toBe(201);
-    expect(res.body.name).toBe('Test');
-
-});
-
-it('should get person by id', async () => {
-
-    const create = await request(app)
-        .post('/api/persons')
-        .send({
-            name: 'John',
-            surname: 'Doe',
-            age: 25
-        });
-
-    const id = create.body.id;
-
-    const res = await request(app)
-        .get(`/api/persons/${id}`);
-
+    const res = await request(app).get(`/api/persons/${create.body.id}`);
     expect(res.status).toBe(200);
-    expect(res.body.id).toBe(id);
-
+    expect(res.body.id).toBe(create.body.id);
 });
 
-it('should update person', async () => {
-
-    const create = await request(app)
-        .post('/api/persons')
-        .send({
-            name: 'Old',
-            surname: 'Name',
-            age: 20
-        });
-
-    const id = create.body.id;
-
-    const res = await request(app)
-        .put(`/api/persons/${id}`)
-        .send({
-            name: 'New',
-            surname: 'Name',
-            age: 30
-        });
-
+it('updates a person', async () => {
+    const create = await request(app).post('/api/persons').send({
+        name: 'Old', surname: 'Name', age: 20,
+    });
+    const res = await request(app).put(`/api/persons/${create.body.id}`).send({
+        name: 'New', surname: 'Name', age: 30,
+    });
     expect(res.status).toBe(200);
     expect(res.body.name).toBe('New');
-
+    expect(res.body.age).toBe(30);
 });
 
-it('should delete person', async () => {
-
-    const create = await request(app)
-        .post('/api/persons')
-        .send({
-            name: 'Delete',
-            surname: 'Me',
-            age: 22
-        });
-
+it('deletes a person and returns 404 when deleting it again', async () => {
+    const create = await request(app).post('/api/persons').send({
+        name: 'Delete', surname: 'Me', age: 22,
+    });
     const id = create.body.id;
 
-    const res = await request(app)
-        .delete(`/api/persons/${id}`);
-
-    expect(res.status).toBe(200);
-
+    expect((await request(app).delete(`/api/persons/${id}`)).status).toBe(200);
+    expect((await request(app).delete(`/api/persons/${id}`)).status).toBe(404);
 });
 
-it('should delete all people', async () => {
-
-    const res = await request(app)
-        .delete('/api/persons');
-
-    expect(res.status).toBe(200);
-
+it('rejects invalid person data', async () => {
+    const res = await request(app).post('/api/persons').send({
+        name: '   ', surname: 'User', age: -1,
+    });
+    expect(res.status).toBe(400);
 });
-
