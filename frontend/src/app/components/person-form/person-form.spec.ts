@@ -21,7 +21,6 @@ describe('PersonForm', () => {
   afterEach(() => httpTesting.verify());
 
   it('requires a non-blank name and surname before submission', () => {
-    expect(fixture.componentInstance['persForm'].invalid).toBe(true);
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
   });
 
@@ -48,7 +47,7 @@ describe('PersonForm', () => {
     request.flush({ id: 1, name: 'Ada', surname: 'Lovelace', age: 27 });
 
     fixture.detectChanges();
-    expect(fixture.componentInstance['persForm'].controls.name.value).toBe('');
+    expect((fixture.nativeElement.querySelector('#im') as HTMLInputElement).value).toBe('');
     expect(button.disabled).toBe(true);
   });
 });
