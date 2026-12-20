@@ -41,33 +41,37 @@ the developer's `data/app.sqlite3` database.
 
 ### Requirements
 
-- Node.js 20+ (tested on Node.js 26)
-- npm
-- SQLite
-- Angular CLI (optional for development)
+- Node.js 22 or newer (the GitHub Actions workflow uses Node.js 22)
+- npm (use the committed lockfiles with `npm ci`)
+- No separately managed database server is required; the application uses SQLite through its Node.js dependencies
 
 ### Installation
 
-Install backend dependencies:
+Install the backend dependencies from the repository root:
 
 ```bash
-npm install
+npm ci
 ```
 
-Install frontend dependencies:
+Install the Angular frontend dependencies:
 
 ```bash
 cd frontend
-npm install
+npm ci
+cd ..
 ```
 
+Run the backend and frontend in separate terminals. Keep each command running while using the application.
+
 ### Run the backend
+
+From the repository root:
 
 ```bash
 npm run dev
 ```
 
-Server:
+The Express API listens at:
 
 ```text
 http://localhost:2000
@@ -75,15 +79,34 @@ http://localhost:2000
 
 ### Run the frontend
 
+In a second terminal:
+
 ```bash
 cd frontend
 npm run dev
 ```
 
-Application:
+Open the Angular application at:
 
 ```text
 http://localhost:4200
+```
+
+The frontend development command uses the project's proxy configuration for API requests.
+
+### Build the applications
+
+Build the backend from the repository root:
+
+```bash
+npm run build
+```
+
+Build the Angular frontend:
+
+```bash
+cd frontend
+npm run build
 ```
 
 ### Generate sample data
@@ -110,18 +133,41 @@ Each generated person is inserted directly into the SQLite database.
 
 ### Run automated tests
 
+Run the backend integration tests from the repository root:
+
 ```bash
 npm test
 ```
 
-The test suite verifies:
+Run the Angular component and interaction tests:
 
-- GET `/api/persons`
-- GET `/api/persons/:id`
+```bash
+cd frontend
+npm test -- --watch=false
+```
+
+These are the same backend and frontend test commands used by the GitHub Actions workflow. The backend tests use Supertest with Vitest and an isolated in-memory SQLite database. The frontend tests cover form submission, search, pagination, editing, validation, and deletion.
+
+The backend API tests cover:
+
+- GET `/api/persons` and GET `/api/persons/:id`
 - POST `/api/persons`
 - PUT `/api/persons/:id`
 - DELETE `/api/persons/:id`
 - DELETE `/api/persons`
+- Invalid request handling and missing-record behavior
+
+To run the same checks as CI, execute the backend commands from the repository root, then the frontend commands from `frontend/`:
+
+```bash
+npm ci
+npm test
+npm run build
+cd frontend
+npm ci
+npm test -- --watch=false
+npm run build
+```
 
 ### Example
 
