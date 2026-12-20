@@ -45,6 +45,7 @@ describe('PersonForm', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ name: 'Ada', surname: 'Lovelace', age: 27 });
     request.flush({ id: 1, name: 'Ada', surname: 'Lovelace', age: 27 });
+    httpTesting.expectOne('api/persons').flush([{ id: 1, name: 'Ada', surname: 'Lovelace', age: 27 }]);
 
     fixture.detectChanges();
     expect((fixture.nativeElement.querySelector('#im') as HTMLInputElement).value).toBe('');
