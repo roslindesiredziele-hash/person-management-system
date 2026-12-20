@@ -28,6 +28,8 @@ This is a learning project built to practise full-stack development with Angular
 - `ads/genfake-data.ts` — SQLite database seeding utility using Faker
 - `frontend/` — Angular application
 - `data/` — directory for the runtime-generated SQLite database
+- `people` — the entity currently exposed through the REST API
+- `animals` — an additional SQLite table initialized by `src/db.ts`; animal CRUD is not currently exposed by the API
 
 The SQLite database is created and initialized by `src/db.ts` when the backend
 starts. It is not committed; run the sample-data generator if you want seeded
