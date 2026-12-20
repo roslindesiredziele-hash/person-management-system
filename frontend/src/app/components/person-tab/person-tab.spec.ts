@@ -75,8 +75,7 @@ describe('PersonTab', () => {
   });
 
   it('rejects invalid edits without sending an API request', () => {
-    const edit = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((button: Element) => button.textContent?.trim() === 'Edit') as HTMLButtonElement;
+    const edit = findButton(fixture, 'Edit');
     edit.click();
     fixture.detectChanges();
 
@@ -85,8 +84,7 @@ describe('PersonTab', () => {
     age.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    const save = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((button: Element) => button.textContent?.trim() === 'Save') as HTMLButtonElement;
+    const save = findButton(fixture, 'Save');
     save.click();
     fixture.detectChanges();
 
