@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { PersonService } from '../../services/person-service';
 import { Person } from '../../models/person_model-Front';
 
@@ -10,25 +10,42 @@ import { Person } from '../../models/person_model-Front';
   templateUrl: './person-form.html',
 })
 export class PersonForm {
-  private readonly forbuilder = inject(NonNullableFormBuilder);
-  private readonly personServ = inject(PersonService);
-  protected readonly persForm = this.forbuilder.group(
-    {
-      name: [''],
-      surname: [''],
-      age: <number>(0),
-    }
-  );
+  private readonly formBuilder = inject(NonNullableFormBuilder);
+  private readonly personService = inject(PersonService);
+
+  protected readonly persForm = this.formBuilder.group({
+    name: ['', [Validators.required, Validators.pattern(/\S/)]],
+    surname: ['', [Validators.required, Validators.pattern(/\S/)]],
+    age: [0, [Validators.required, Validators.min(0), Validators.pattern(/^\d+$/)]],
+  });
+
+  protected submitting = false;
+  protected errorMessage = '';
 
   onSubmit(): void {
-    console.log("Form submitted:");
-    const newpers: Person = this.persForm.getRawValue();
-    this.personServ.savePerson(newpers).subscribe(
-      {
-        next: (response) => { this.persForm.reset(); },
-        error: () => { console.error("Error saving person"); }
-      }
-    );
+    if (this.persForm.invalid || this.submitting) {
+      this.persForm.markAllAsTouched();
+      return;
+    }
 
+    const values = this.persForm.getRawValue();
+    const newPerson: Person = {
+      name: values.name.trim(),
+      surname: values.surname.trim(),
+      age: values.age,
+    };
+
+    this.submitting = true;
+    this.errorMessage = '';
+    this.personService.savePerson(newPerson).subscribe({
+      next: () => {
+        this.persForm.reset();
+        this.submitting = false;
+      },
+      error: () => {
+        this.errorMessage = 'Unable to save this person. Please try again.';
+        this.submitting = false;
+      },
+    });
   }
 }
