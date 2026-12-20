@@ -50,6 +50,20 @@ it('deletes a person and returns 404 when deleting it again', async () => {
     expect((await request(app).delete(`/api/persons/${id}`)).status).toBe(404);
 });
 
+it('clears all people and resets the generated ID sequence', async () => {
+    await request(app).post('/api/persons').send({ name: 'First', surname: 'Person', age: 20 });
+    await request(app).post('/api/persons').send({ name: 'Second', surname: 'Person', age: 21 });
+
+    const clear = await request(app).delete('/api/persons');
+    expect(clear.status).toBe(200);
+    expect((await request(app).get('/api/persons')).body).toEqual([]);
+
+    const next = await request(app).post('/api/persons').send({
+        name: 'New', surname: 'First', age: 22,
+    });
+    expect(next.body.id).toBe(1);
+});
+
 it('rejects invalid person data', async () => {
     const res = await request(app).post('/api/persons').send({
         name: '   ', surname: 'User', age: -1,
