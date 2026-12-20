@@ -1,28 +1,50 @@
 <h2>People List</h2>
 
+<label for="people-search">Search people</label>
+<input id="people-search" type="search" [(ngModel)]="searchTerm" (ngModelChange)="onSearchChange()" placeholder="Search name, surname or pet">
+
+@if (errorMessage) {
+  <p role="alert">{{ errorMessage }}</p>
+}
+
 <table>
-    <thead>
-        <tr>
-            <th>Name</th>
-            <th>Surname</th>
-            <th>Age</th>
-            <th>Pet</th>
-        </tr>
-    </thead>
-    <tbody>
-        @for (p of peopleTab(); track p.id) {
-        <tr>
-            <td>{{ p.name }}</td>
-            <td>{{ p.surname }}</td>
-            <td>{{ p.age }}</td>
-            <td>
-                @if (p.pet) {
-                {{ p.pet }}
-                } @else {
-                ---
-                }
-            </td>
-        </tr>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Surname</th>
+      <th>Age</th>
+      <th>Pet</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (p of visiblePeople(); track p.id) {
+      <tr>
+        @if (editingId === p.id && editDraft) {
+          <td><input aria-label="Edit name" [(ngModel)]="editDraft.name"></td>
+          <td><input aria-label="Edit surname" [(ngModel)]="editDraft.surname"></td>
+          <td><input aria-label="Edit age" type="number" min="0" step="1" [(ngModel)]="editDraft.age"></td>
+          <td><input aria-label="Edit pet" [(ngModel)]="editDraft.pet"></td>
+          <td>
+            <button type="button" (click)="saveEdit()">Save</button>
+            <button type="button" (click)="cancelEdit()">Cancel</button>
+          </td>
+        } @else {
+          <td>{{ p.name }}</td>
+          <td>{{ p.surname }}</td>
+          <td>{{ p.age }}</td>
+          <td>{{ p.pet || '---' }}</td>
+          <td><button type="button" (click)="startEdit(p)">Edit</button></td>
         }
-    </tbody>
+      </tr>
+    } @empty {
+      <tr><td colspan="5">No people found.</td></tr>
+    }
+  </tbody>
 </table>
+
+<nav aria-label="People list pagination">
+  <button type="button" (click)="previousPage()" [disabled]="page <= 1">Previous</button>
+  <span>Page {{ page }} of {{ pageCount() }}</span>
+  <button type="button" (click)="nextPage()" [disabled]="page >= pageCount()">Next</button>
+</nav>
