@@ -9,6 +9,13 @@ const people = [
   { id: 2, name: 'Grace', surname: 'Hopper', age: 85, pet: 'dog' },
 ];
 
+function findButton(fixture: ComponentFixture<PersonTab>, label: string): HTMLButtonElement {
+  const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+  const match = Array.from(buttons).find(button => button.textContent?.trim() === label);
+  if (!match) throw new Error(`Button not found: ${label}`);
+  return match;
+}
+
 describe('PersonTab', () => {
   let fixture: ComponentFixture<PersonTab>;
   let httpTesting: HttpTestingController;
@@ -44,8 +51,7 @@ describe('PersonTab', () => {
   });
 
   it('edits a person and reloads the list after the API responds', () => {
-    const edit = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((button: Element) => button.textContent?.trim() === 'Edit') as HTMLButtonElement;
+    const edit = findButton(fixture, 'Edit');
     edit.click();
     fixture.detectChanges();
 
@@ -54,8 +60,7 @@ describe('PersonTab', () => {
     name.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    const save = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((button: Element) => button.textContent?.trim() === 'Save') as HTMLButtonElement;
+    const save = findButton(fixture, 'Save');
     save.click();
 
     const update = httpTesting.expectOne('api/persons/1');
@@ -116,8 +121,7 @@ describe('PersonTab', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Page 1 of 2');
-    const next = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((button: Element) => button.textContent?.trim() === 'Next') as HTMLButtonElement;
+    const next = findButton(fixture, 'Next');
     next.click();
     fixture.detectChanges();
 
