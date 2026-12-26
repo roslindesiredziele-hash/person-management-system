@@ -1,6 +1,6 @@
 # Person Management System
 
-A learning-focused full-stack application for managing people and their pets, built with Angular, Express, TypeScript and SQLite.
+A learning-focused full-stack application for managing people and their pets, built with Angular, Express, TypeScript and better-sqlite3.
 
 ## Features
 
@@ -8,7 +8,7 @@ A learning-focused full-stack application for managing people and their pets, bu
 - Registration, login and signed Bearer tokens
 - People and pet CRUD, filtering, sorting and pagination
 - Angular standalone components and responsive interface
-- SQLite persistence, foreign keys and cascading pet deletion
+- better-sqlite3 persistence, foreign keys and cascading pet deletion
 - Vitest/Supertest backend tests and Angular component tests
 
 ## Requirements and installation
@@ -30,7 +30,7 @@ Start the backend with `npm run dev` (default `http://localhost:2000`). In a sep
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DATABASE_PATH` | `./data/app.sqlite3` | SQLite database; tests use `:memory:` |
+| `DATABASE_PATH` | `./data/app.sqlite3` | better-sqlite3 database; tests use `:memory:` |
 | `PORT` | `2000` | API port |
 | `JWT_SECRET` | Random development-only secret | Required in production; configured secret must be at least **32 bytes**. Generate a cryptographically random value and do not commit it. |
 | `JWT_TTL_SECONDS` | `28800` | Token lifetime, capped at 24 hours |
@@ -39,7 +39,7 @@ Start the backend with `npm run dev` (default `http://localhost:2000`). In a sep
 
 Invalid JWT and rate-limit configuration fails during application initialization instead of silently disabling authentication controls.
 
-Never commit real secrets or the local database. The SQLite connection enables foreign keys. An old `animals` table, if present, is migrated to `pets` in a transaction. The migration checks that every legacy animal has an existing person owner; if it finds orphaned rows, startup fails and the original `animals` table is retained for repair rather than silently dropping data.
+Never commit real secrets or the local database. The better-sqlite3 adapter enables foreign keys. It preserves the existing `get`/`all`/`run`/`exec` interface for the route handlers, but the native operations are synchronous and execute on the Node.js event loop; keep queries short. This is appropriate for the small learning application, not high-concurrency or large-result workloads. An old `animals` table, if present, is migrated to `pets` in a transaction. The migration checks that every legacy animal has an existing person owner; if it finds orphaned rows, startup fails and the original `animals` table is retained for repair rather than silently dropping data.
 
 ## API
 
@@ -76,7 +76,7 @@ npm test -- --watch=false
 npm run build
 ```
 
-Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. Migration regression tests create their own in-memory database and verify both successful migration and preservation of orphaned legacy data. The GitHub Actions workflow runs backend tests/build and frontend tests/build on pushes to `master`, `main`, `upgrade` and `portfolio/**`, and on pull requests targeting `master`, `main` or `upgrade`.
+Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. Migration regression tests create their own in-memory database and verify both successful migration and preservation of orphaned legacy data. `db-adapter.test.ts` covers scalar and array parameter binding and rejects unsupported parameter values. On 26 December 2026, CI passed 42 backend tests across 8 files and the frontend suite; both backend and frontend builds succeeded. The GitHub Actions workflow runs backend tests/build and frontend tests/build on pushes to `master`, `main`, `upgrade` and `portfolio/**`, and on pull requests targeting `master`, `main` or `upgrade`.
 
 ## Project structure
 
@@ -97,6 +97,6 @@ Backend tests configure an in-memory SQLite database through `src/tests/setup.ts
 - Rate limiting is in-memory and per process, not a distributed control. When deployed behind a reverse proxy, configure Express proxy trust deliberately so client IPs are interpreted correctly.
 - There is deliberately no collection-wide bulk-delete endpoint; people are deleted one record at a time.
 - Authentication is stateless: a token for a deleted account remains cryptographically valid until expiry because there is no token revocation list.
-- **Unresolved dependency risk:** the backend lockfile still resolves `tar@7.5.24` through `sqlite3@6.0.1` → `node-gyp`. [GHSA-7c32-79xj-j3jp](https://github.com/advisories/GHSA-7c32-79xj-j3jp) affects this version; the published fix is in `tar@8.0.2`. The current `node-gyp` extraction code is not yet verified against that breaking major-version change, so no untested override is applied. Treat native SQLite installation from source as a remaining supply-chain/build-time risk until an upstream-compatible patch is tested. See the [node-gyp upgrade discussion](https://github.com/nodejs/node-gyp/issues/3395).
+- **Dependency remediation:** replaced the deprecated `sqlite3`/ `sqlite` driver stack with `better-sqlite3@13.2.0`. The committed backend lockfile no longer contains `sqlite3`, `sqlite`, `node-gyp` or `tar`; backend dependency installation reported zero known vulnerabilities in CI on 26 December 2026.
 
 This is an academic/portfolio learning project, not a production-ready identity or multi-user authorization system.
