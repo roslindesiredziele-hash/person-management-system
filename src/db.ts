@@ -13,7 +13,7 @@ await db.exec(`
     CREATE TABLE IF NOT EXISTS people (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        surname TEXT NOT NULL, 
+        surname TEXT NOT NULL,
         age INTEGER NOT NULL,
         pet TEXT
     )
@@ -45,14 +45,16 @@ await db.exec('CREATE INDEX IF NOT EXISTS idx_pets_owner ON pets(owner_id)');
 // Earlier versions created an unused `animals` table. Move any rows into `pets`, then drop it.
 const legacyAnimals = await db.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'animals'");
 if (legacyAnimals) {
-    try {await db.exec(`
-        INSERT INTO pets (name, species, breed, owner_id)
-        SELECT name, species, breed, ownerId FROM animals WHERE ownerId IN (SELECT id FROM people)
-    `);
-    await db.exec('DROP TABLE animals');
-    await db.exec("COMMIT");
+    await db.exec('BEGIN TRANSACTION');
+    try {
+        await db.exec(`
+            INSERT INTO pets (name, species, breed, owner_id)
+            SELECT name, species, breed, ownerId FROM animals WHERE ownerId IN (SELECT id FROM people)
+        `);
+        await db.exec('DROP TABLE animals');
+        await db.exec('COMMIT');
     } catch (error) {
-        await db.exec("ROLLBACK");
+        await db.exec('ROLLBACK');
         throw error;
     }
 }
