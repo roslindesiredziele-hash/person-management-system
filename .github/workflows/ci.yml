@@ -17,6 +17,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=moderate
       - run: npm test
       - run: npm run build
 
@@ -33,8 +34,17 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm install --global npm@11.19.1
+      - run: npm audit fix --package-lock-only
+      - name: Commit patched frontend lockfile
+        run: |
+          if ! git -C .. diff --quiet -- frontend/package-lock.json; then
+            git -C .. config user.name "github-actions[bot]"
+            git -C .. config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C .. add frontend/package-lock.json
+            git -C .. commit -m "chore(deps): patch frontend audit advisories"
+            git -C .. push origin HEAD:${GITHUB_HEAD_REF}
+          fi
       - run: npm ci
-      - name: Print frontend npm audit report
-        run: npm audit --json || true
+      - run: npm audit --audit-level=moderate
       - run: npm test -- --watch=false
       - run: npm run build
