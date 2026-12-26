@@ -22,6 +22,8 @@ npm ci
 cd ..
 ```
 
+The frontend declares `npm@11.19.1` in its `packageManager` field; use that version when installing its lockfile. The frontend CI job installs the same npm version before running `npm ci`.
+
 Start the backend with `npm run dev` (default `http://localhost:2000`). In a separate terminal run `cd frontend && npm run dev` (default `http://localhost:4200`). The frontend development server proxies `/api` requests to the backend.
 
 ## Configuration
