@@ -4,4 +4,5 @@ export interface Person {
     surname: string;
     age: number;
     pet?: string;
+    petCount?: number;
 }

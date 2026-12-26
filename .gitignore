@@ -1,2 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.angular/
+
+# Local database
 data/*
 !data/.gitkeep
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Operating system files
+.DS_Store
+Thumbs.db

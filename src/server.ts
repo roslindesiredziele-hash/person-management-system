@@ -1,106 +1,37 @@
 import express from "express";
 import morgan from "morgan";
-import { Person } from "./models/person_model.ts";
-import { Express, Request, Response } from "express";
-import { personRoutertab, personRouterDb } from "./routes/person-routes.ts";
+import type { Express, NextFunction, Request, Response } from "express";
+import { authRouter } from "./routes/auth-routes.ts";
+import { personRouterDb } from "./routes/person-routes.ts";
+import { petRouter } from "./routes/pet-routes.ts";
 
 const app: Express = express();
-const port: number = 2000;
+const port: number = Number(process.env.PORT ?? 2000);
 
+app.disable('x-powered-by');
 app.use(express.json());
 
 app.use(morgan("dev"));
 app.use(express.static("./public"));
 
-app.use('/api/personstab', personRoutertab);
-app.use('/api/persons', personRouterDb)
-/*
-const tab: Person[] = [];
-const p1: Person = { name: "John", surname: "Smith", age: 22, pet: "dog" };
-const p2: Person = { name: "Mary", surname: "Brown", age: 66 };
-tab.push(p1);
-tab.push(p2);
-
-app.get('/api/Persons', (req: Request, res: Response) => {
-    res.json(tab);
+app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ status: 'ok' });
 });
 
-app.get('/api/Persons/:id', (req: Request, res: Response) => {
-    const num = Number(req.params.id);
-    if (!Number.isInteger(num) || num < 0 || num >= tab.length) {
-        console.log(`wrong id requested: ${req.params.id}`);
-        res.status(400).json({ error: `wrong id requested: ${req.params.id}` });
-    } else {
-        res.json(tab[num]);
-    }
-});
+app.use('/api/auth', authRouter);
+app.use('/api/persons', personRouterDb);
+app.use('/api/pets', petRouter);
 
-app.post('/api/Persons', (req: Request, res: Response) => {
-    const { name, surname, age, pet } = req.body;
-    if (!name || typeof (name) !== 'string' || name.trim() === '') {
-        res.status(400).json({ error: 'wrong name' });
+// Malformed JSON bodies and unexpected failures get a JSON error instead of an HTML stack trace.
+app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status = (error as { status?: number }).status;
+    if (status === 400) {
+        res.status(400).json({ error: 'invalid request body' });
         return;
     }
-    if (!surname || typeof (surname) !== 'string' || surname.trim() === '') {
-        res.status(400).json({ error: 'wrong surname' });
-        return;
-    }
-    if (typeof (age) !== 'number' || Number.isNaN(age) || age < 0) {
-        res.status(400).json({ error: 'wrong age' });
-        return;
-    }
-    if (pet && (typeof (pet) !== 'string' || pet.trim() === '')) {
-        res.status(400).json({ error: 'wrong pet' });
-        return;
-    }
-
-    const pers: Person = { name, surname, age, pet };
-    tab.push(pers);
-    res.status(201).json(pers);
+    console.error(error);
+    res.status(500).json({ error: 'Internal server error' });
 });
-
-app.put('/api/Persons/:id', (req: Request, res: Response) => {
-    const num = Number(req.params.id);
-    if (!Number.isInteger(num) || num < 0 || num >= tab.length) {
-        console.log(`wrong id requested: ${req.params.id}`);
-        res.status(400).json({ error: `wrong id requested: ${req.params.id}` });
-    } else {
-        const { name, surname, age, pet } = req.body;
-
-        if (!name || typeof (name) !== 'string' || name.trim() === '') {
-            res.status(400).json({ error: 'wrong name' });
-            return;
-        }
-
-        if (!surname || typeof (surname) !== 'string' || surname.trim() === '') {
-            res.status(400).json({ error: 'wrong surname' });
-            return;
-        }
-        if (typeof (age) !== 'number' || Number.isNaN(age) || age < 0) {
-            res.status(400).json({ error: 'wrong age' });
-            return;
-        }
-        if (pet && (typeof (pet) !== 'string' || pet.trim() === '')) {
-            res.status(400).json({ error: 'wrong pet' });
-            return;
-        }
-
-        tab[num] = { name, surname, age, pet };
-        res.json(tab[num]);
-    }
-});
-
-app.delete('/api/Persons/:id', (req: Request, res: Response) => {
-    const num = Number(req.params.id);
-    if (!Number.isInteger(num) || num < 0 || num >= tab.length) {
-        console.log(`wrong id requested: ${req.params.id}`);
-        res.status(400).json({ error: `wrong id requested: ${req.params.id}` });
-    } else {
-        const deletedPerson = tab.splice(num, 1)[0];
-        res.json(deletedPerson);
-    }
-});
-*/
 
 export default app;
 

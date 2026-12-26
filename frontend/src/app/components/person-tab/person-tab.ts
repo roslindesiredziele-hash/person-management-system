@@ -1,7 +1,10 @@
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Person } from '../../models/person_model-Front';
+import { AuthService } from '../../services/auth-service';
 import { PersonService } from '../../services/person-service';
+
+type PersonSortKey = 'id' | 'name' | 'surname' | 'age';
 
 @Component({
   imports: [FormsModule],
@@ -11,9 +14,16 @@ import { PersonService } from '../../services/person-service';
 })
 export class PersonTab {
   private readonly personServ = inject(PersonService);
+  protected readonly auth = inject(AuthService);
   protected readonly peopleTab = this.personServ.peopleR;
 
   protected searchTerm = '';
+  protected minAge: number | null = null;
+  protected maxAge: number | null = null;
+  protected petFilter: 'any' | 'with' | 'without' = 'any';
+  protected sortKey: PersonSortKey = 'id';
+  protected sortDirection: 'asc' | 'desc' = 'asc';
+
   protected page = 1;
   protected readonly pageSize = 10;
   protected editingId: number | null = null;
@@ -26,12 +36,16 @@ export class PersonTab {
 
   protected filteredPeople(): Person[] {
     const term = this.searchTerm.trim().toLowerCase();
-    return this.peopleTab().filter(person =>
-      !term ||
-      person.name.toLowerCase().includes(term) ||
-      person.surname.toLowerCase().includes(term) ||
-      (person.pet ?? '').toLowerCase().includes(term)
+    const filtered = this.peopleTab().filter(person =>
+      (!term ||
+        person.name.toLowerCase().includes(term) ||
+        person.surname.toLowerCase().includes(term) ||
+        (person.pet ?? '').toLowerCase().includes(term)) &&
+      (this.minAge === null || person.age >= this.minAge) &&
+      (this.maxAge === null || person.age <= this.maxAge) &&
+      this.matchesPetFilter(person)
     );
+    return this.sortPeople(filtered);
   }
 
   protected visiblePeople(): Person[] {
@@ -41,6 +55,33 @@ export class PersonTab {
 
   protected pageCount(): number {
     return Math.max(1, Math.ceil(this.filteredPeople().length / this.pageSize));
+  }
+
+  protected hasActiveFilters(): boolean {
+    return this.searchTerm.trim() !== '' || this.minAge !== null || this.maxAge !== null ||
+      this.petFilter !== 'any' || this.sortKey !== 'id' || this.sortDirection !== 'asc';
+  }
+
+  protected resetFilters(): void {
+    this.searchTerm = '';
+    this.minAge = null;
+    this.maxAge = null;
+    this.petFilter = 'any';
+    this.sortKey = 'id';
+    this.sortDirection = 'asc';
+    this.page = 1;
+  }
+
+  protected initials(person: Person): string {
+    return `${person.name.trim().charAt(0)}${person.surname.trim().charAt(0)}`.toUpperCase();
+  }
+
+  protected avatarColor(person: Person): string {
+    let hash = 0;
+    for (const character of `${person.name}${person.surname}`) {
+      hash = (hash * 31 + character.charCodeAt(0)) % 360;
+    }
+    return `hsl(${hash} 45% 36%)`;
   }
 
   protected startEdit(person: Person): void {
@@ -59,7 +100,7 @@ export class PersonTab {
   protected saveEdit(): void {
     if (!this.editDraft || this.editingId === null) return;
     const draft = this.editDraft;
-    if (!draft.name.trim() || !draft.surname.trim() || !Number.isInteger(draft.age) || draft.age < 0) {
+    if (!draft.name.trim() || !draft.surname.trim() || !Number.isSafeInteger(draft.age) || draft.age < 0) {
       this.errorMessage = 'Name and surname are required; age must be a non-negative integer.';
       return;
     }
@@ -93,5 +134,22 @@ export class PersonTab {
 
   protected onSearchChange(): void {
     this.page = 1;
+  }
+
+  private matchesPetFilter(person: Person): boolean {
+    if (this.petFilter === 'any') return true;
+    const hasPet = !!person.pet?.trim() || (person.petCount ?? 0) > 0;
+    return this.petFilter === 'with' ? hasPet : !hasPet;
+  }
+
+  private sortPeople(people: Person[]): Person[] {
+    const direction = this.sortDirection === 'asc' ? 1 : -1;
+    const key = this.sortKey;
+    return [...people].sort((a, b) => {
+      const result = key === 'name' || key === 'surname'
+        ? a[key].localeCompare(b[key], undefined, { sensitivity: 'base' })
+        : (a[key] ?? 0) - (b[key] ?? 0);
+      return result !== 0 ? result * direction : (a.id ?? 0) - (b.id ?? 0);
+    });
   }
 }

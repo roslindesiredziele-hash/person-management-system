@@ -1,0 +1,32 @@
+<section class="card login-card" aria-labelledby="login-title">
+  <h1 id="login-title">{{ mode() === 'login' ? 'Sign in' : 'Create an account' }}</h1>
+  <p class="muted">Reading is open to everyone. An account is needed to add, edit or delete data.</p>
+
+  <div class="mode-switch" role="group" aria-label="Sign in or register">
+    <button type="button" [attr.aria-pressed]="mode() === 'login'" (click)="setMode('login')">Sign in</button>
+    <button type="button" [attr.aria-pressed]="mode() === 'register'" (click)="setMode('register')">Register</button>
+  </div>
+
+  <form (ngSubmit)="submit()" novalidate>
+    <div>
+      <label for="login-username">Username</label>
+      <input id="login-username" name="username" type="text" autocomplete="username" required
+        [(ngModel)]="username">
+    </div>
+
+    <div>
+      <label for="login-password">Password</label>
+      <input id="login-password" name="password" type="password" required minlength="8"
+        [attr.autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'"
+        [(ngModel)]="password">
+    </div>
+
+    @if (error()) {
+      <p class="alert alert-error" role="alert">{{ error() }}</p>
+    }
+
+    <button type="submit" [disabled]="busy()">
+      {{ busy() ? 'Please wait…' : (mode() === 'login' ? 'Sign in' : 'Create account') }}
+    </button>
+  </form>
+</section>

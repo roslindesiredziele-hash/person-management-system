@@ -1,82 +1,42 @@
-import { faker/*, fakerFR, fakerEN_NG */ } from '@faker-js/faker';
-
-/*console.log(faker.person.jobTitle());
-console.log(fakerEN_NG.person.firstName({ sex: 'male' }));
-console.log(fakerFR.person.firstName({ sex: 'male' }));
-console.log(fakerEN_NG.person.lastName({ sex: 'male' }));
-console.log(fakerFR.person.lastName({ sex: 'male' }));*/
+import { faker } from '@faker-js/faker';
 
 class Person {
-    name: string;
-    surname: string;
-    age: number;
-    pet?: string;
-
-    constructor(n: string, s: string, a: number, p?: string) {
-        if (a < 0) {
-            throw new Error("Age cannot be negative");
-        }
-        this.name = n;
-        this.surname = s;
-        this.age = a;
-        if (p) {
-            this.pet = p;
-        }
+    constructor(public name: string, public surname: string, public age: number, public pet?: string) {
+        if (!Number.isInteger(age) || age < 0) throw new Error('Age must be a non-negative integer');
     }
 
-    /*const p = new Person(
-    "Desire",
-    "Dziele",
-    25
-);
-p.print();
-const p2 = new Person(
-    faker.person.firstName(),
-    faker.person.lastName(),
-    faker.number.int({ min: 0, max: 100 }),
-    faker.animal.type()
-);
-p2.print();*/
-
     print(): void {
-        console.log(`${this.name} ${this.surname} is ${this.age} years old and has ${this.pet ?? "no"} pet`);
+        console.log(`${this.name} ${this.surname} is ${this.age} years old and has ${this.pet ?? 'no'} pet`);
     }
 }
 
 async function getAnimal(): Promise<string> {
-    const address: string = "https://extinct-api.herokuapp.com/api/v1/animal/";
-    const data1 = await fetch(address);
-    if (!data1.ok) {
-        throw new Error('no data received');
+    const response = await fetch('https://<scrubbed-url-domain>/api/v1/animal/');
+    if (!response.ok) {
+        throw new Error(`Animal API returned HTTP ${response.status}`);
     }
-    const data2 = await data1.json();
-    return data2.data[0].commonName;
+    const data: unknown = await response.json();
+    if (typeof data !== 'object' || data === null || !('data' in data) || !Array.isArray(data.data)) {
+        throw new Error('Invalid animal API response');
+    }
+    const animal: unknown = data.data[0];
+    if (typeof animal !== 'object' || animal === null || !('commonName' in animal) || typeof animal.commonName !== 'string' || !animal.commonName.trim()) {
+        throw new Error('Invalid animal name');
+    }
+    return animal.commonName.trim();
 }
 
 async function main(): Promise<void> {
-    const p1 = new Person("Edward", "Smith", 30);
-    const p2 = new Person("John", "Doe", 25, "Dog");
-
-    const tab: Person[] = [];
-    tab.push(p1);
-    tab.push(p2);
-
+    const people = [new Person('Edward', 'Smith', 30), new Person('John', 'Doe', 25, 'Dog')];
     for (let i = 0; i < 20; i++) {
-        const _name = faker.person.firstName();
-        const _surname = faker.person.lastName();
-        const _age = faker.number.int({ min: 20, max: 65 });
-
-        const P = new Person(_name, _surname, _age);
-        if (i % 3 != 0) {
-            const _pet = await getAnimal();
-            P.pet = _pet;
-        }
-        tab.push(P);
+        const person = new Person(faker.person.firstName(), faker.person.lastName(), faker.number.int({ min: 20, max: 65 }));
+        if (i % 3 !== 0) person.pet = await getAnimal();
+        people.push(person);
     }
-
-    for (let j = 0; j < tab.length; j++) {
-        tab[j].print();
-}
+    people.forEach(person => person.print());
 }
 
-main();
+main().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

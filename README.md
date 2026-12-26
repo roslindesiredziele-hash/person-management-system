@@ -1,222 +1,104 @@
-## Person Management System
+# Person Management System
 
-Person Management System is a full-stack web application for storing and managing person records. It demonstrates client-server communication, REST API design, database persistence, reactive forms, automated testing, and sample data generation using Faker.
+> **Branch status:** This README describes the public `upgrade` branch. It has not yet been merged into the repository's default `master` branch; the default branch may not contain the implementation described below.
 
-This is a learning project built to practise full-stack development with Angular, Express.js, SQLite, and TypeScript.
+A learning-focused full-stack application for managing people and their pets, built with Angular, Express, TypeScript and better-sqlite3.
 
-### Features
+## Features
 
-- Full CRUD operations through a REST API
-- Angular frontend built with standalone components
-- Frontend create, list, search, pagination, edit, and delete interactions
-- Reactive Forms with required-field and non-negative whole-number validation
-- Angular Signals for state management
-- SQLite database persistence
-- Express.js backend with route-based architecture
-- Validation of incoming requests
-- Faker-powered sample data generation
-- Delete single records or clear the entire database
-- Backend CRUD integration tests using Vitest and Supertest with an in-memory SQLite database
-- Angular interaction tests for form submission, search, pagination, editing, validation, and deletion
+- Public read-only API and authenticated create, update and delete operations
+- Registration, login and signed Bearer tokens
+- People and pet CRUD, filtering, sorting and pagination
+- Angular standalone components and responsive interface
+- better-sqlite3 persistence, foreign keys and cascading pet deletion
+- Vitest/Supertest backend tests and Angular component tests
 
-### Files
+## Requirements and installation
 
-- `src/server.ts` — Express application bootstrap and middleware configuration
-- `src/routes/person-routes.ts` — API endpoints and request validation
-- `src/models/person_model.ts` — Person and PersonDb interfaces
-- `src/db.ts` — SQLite connection and table initialization
-- `src/tests/person-routes.test.ts` — automated CRUD integration tests
-- `ads/gendata.ts` — original data generation laboratory exercise
-- `ads/genfake-data.ts` — SQLite database seeding utility using Faker
-- `frontend/` — Angular application
-- `data/` — directory for the runtime-generated SQLite database
-- `people` — the entity currently exposed through the REST API
-- `animals` — an additional SQLite table initialized by `src/db.ts`; animal CRUD is not currently exposed by the API
-
-The SQLite database is created and initialized by `src/db.ts` when the backend
-starts. It is not committed; run the sample-data generator if you want seeded
-records. The backend accepts `DATABASE_PATH` to select a database file; tests set
-it to `:memory:` before importing the application, so test requests cannot alter
-the developer's `data/app.sqlite3` database.
-
-### Requirements
-
-- Node.js 22 or newer (the GitHub Actions workflow uses Node.js 22)
-- npm (use the committed lockfiles with `npm ci`)
-- No separately managed database server is required; the application uses SQLite through its Node.js dependencies
-
-### Installation
-
-Install the backend dependencies from the repository root:
+Node.js 22.22.3 or newer (or 24.15.0+) and npm. Angular 22.3.x requires this Node.js baseline. Install both applications using the committed lockfiles:
 
 ```bash
 npm ci
-```
-
-Install the Angular frontend dependencies:
-
-```bash
 cd frontend
 npm ci
 cd ..
 ```
 
-Run the backend and frontend in separate terminals. Keep each command running while using the application.
+The frontend declares `npm@11.19.1` in its `packageManager` field; use that version when installing its lockfile. Both CI jobs install npm 11.19.1 before running `npm ci`.
 
-### Run the backend
+Start the backend with `npm run dev` (default `http://localhost:2000`). In a separate terminal run `cd frontend && npm run dev` (default `http://localhost:4200`). The frontend development server proxies `/api` requests to the backend.
 
-From the repository root:
+## Configuration
 
-```bash
-npm run dev
-```
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_PATH` | `./data/app.sqlite3` | better-sqlite3 database; tests use `:memory:` |
+| `PORT` | `2000` | API port |
+| `JWT_SECRET` | Random development-only secret | Required in production; configured secret must be at least **32 bytes**. Generate a cryptographically random value and do not commit it. |
+| `JWT_TTL_SECONDS` | `28800` | Token lifetime, capped at 24 hours |
+| `ALLOW_REGISTRATION` | enabled | Set to `false` to disable registration |
+| `AUTH_RATE_LIMIT` | `30` | Login and registration attempts per IP per 15 minutes; valid range is 1–1000 |
 
-The Express API listens at:
+Invalid JWT and rate-limit configuration fails during application initialization instead of silently disabling authentication controls.
 
-```text
-http://localhost:2000
-```
+Never commit real secrets or the local database. The better-sqlite3 adapter enables foreign keys. It preserves the existing `get`/`all`/`run`/`exec` interface for the route handlers, but the native operations are synchronous and execute on the Node.js event loop; keep queries short. This is appropriate for the small learning application, not high-concurrency or large-result workloads. An old `animals` table, if present, is migrated to `pets` in a transaction. The migration checks that every legacy animal has an existing person owner; if it finds orphaned rows, startup fails and the original `animals` table is retained for repair rather than silently dropping data.
 
-### Run the frontend
+## API
 
-In a second terminal:
+Reading is public; write requests and `/api/auth/me` require `Authorization: Bearer <token>`.
 
-```bash
-cd frontend
-npm run dev
-```
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/register`, `/api/auth/login` | Register or sign in |
+| GET | `/api/auth/me` | Current user (authenticated) |
+| GET, POST | `/api/persons` | List or create people |
+| GET, PUT, DELETE | `/api/persons/:id` | Read, update or delete a person |
+| GET | `/api/persons/:id/pets` | Pets owned by a person |
+| GET, POST | `/api/pets` | List or create pets |
+| GET | `/api/pets/species` | List species |
+| GET, PUT, DELETE | `/api/pets/:id` | Read, update or delete a pet |
+| GET | `/api/health` | Health check |
 
-Open the Angular application at:
+List endpoints support relevant filters such as `q`, `minAge`, `maxAge`, `hasPet`, `species` and `ownerId`, plus `sort`, `order`, `page` and `pageSize`. Pagination uses `X-Total-Count`, `X-Page` and `X-Page-Size` headers; without pagination parameters the endpoints return all matching records. Person ages must be non-negative safe integers; pet ages must be integers from 0 to 100.
 
-```text
-http://localhost:4200
-```
+## Testing and builds
 
-The frontend development command uses the project's proxy configuration for API requests.
-
-### Build the applications
-
-Build the backend from the repository root:
-
-```bash
-npm run build
-```
-
-Build the Angular frontend:
-
-```bash
-cd frontend
-npm run build
-```
-
-### Generate sample data
-
-Generate 25 fake people:
-
-```bash
-npm run gfd
-```
-
-Generate a custom number of records:
-
-```bash
-npm run gfd -- 100
-```
-
-Example:
-
-```bash
-npm run gfd -- 500
-```
-
-Each generated person is inserted directly into the SQLite database.
-
-### Run automated tests
-
-Run the backend integration tests from the repository root:
+Run the backend tests and TypeScript build from the repository root:
 
 ```bash
 npm test
+npm run build
 ```
 
-Run the Angular component and interaction tests:
+Run the Angular tests and production build:
 
 ```bash
 cd frontend
 npm test -- --watch=false
-```
-
-These are the same backend and frontend test commands used by the GitHub Actions workflow. The backend tests use Supertest with Vitest and an isolated in-memory SQLite database. The frontend tests cover form submission, search, pagination, editing, validation, and deletion.
-
-The backend API tests cover:
-
-- GET `/api/persons` and GET `/api/persons/:id`
-- POST `/api/persons`
-- PUT `/api/persons/:id`
-- DELETE `/api/persons/:id`
-- DELETE `/api/persons`
-- Invalid request handling and missing-record behavior
-
-To run the same checks as CI, execute the backend commands from the repository root, then the frontend commands from `frontend/`:
-
-```bash
-npm ci
-npm test
-npm run build
-cd frontend
-npm ci
-npm test -- --watch=false
 npm run build
 ```
 
-### Example
+Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. Migration regression tests create their own in-memory database and verify both successful migration and preservation of orphaned legacy data. `db-adapter.test.ts` covers scalar and array parameter binding and rejects unsupported parameter values. On 26 December 2026, CI passed 43 backend tests across 8 files and 32 frontend tests across 8 files; both backend and frontend builds succeeded. The GitHub Actions workflow uses the committed lockfiles with `npm ci` and runs backend tests/build and frontend tests/build on pushes to `master`, `main`, `upgrade` and `portfolio/**`, and on pull requests targeting `master`, `main` or `upgrade`.
 
-Request:
+## Project structure
 
-```http
-POST /api/persons
-```
+- `src/server.ts`, `src/routes/`: Express server and API endpoints
+- `src/auth/`: Authentication, token handling and rate limiting
+- `src/db.ts`, `src/validation.ts`, `src/query.ts`: Database, validation and query parsing
+- `src/tests/`: Backend tests
+- `frontend/`: Angular application and component tests
+- `ads/`: Data generation exercises and seed script
+- `data/`: Local SQLite database directory (database ignored by Git)
 
-Body:
+## Design decisions and limitations
 
-```json
-{
-  "name": "John",
-  "surname": "Doe",
-  "age": 25,
-  "pet": "Dog"
-}
-```
+- Frontend lists currently filter and paginate locally; the API independently supports server-side filtering and pagination.
+- The legacy person `pet` text field is retained for compatibility; structured pets are stored separately.
+- Any authenticated user can modify any record; there is no ownership-based authorization or roles.
+- Tokens are stored in browser `localStorage`, with no refresh-token or revocation mechanism. Protect the application against XSS and use HTTPS for real credentials.
+- Rate limiting is in-memory and per process, not a distributed control. When deployed behind a reverse proxy, configure Express proxy trust deliberately so client IPs are interpreted correctly.
+- There is deliberately no collection-wide bulk-delete endpoint; people are deleted one record at a time.
+- Authentication is stateless: a token for a deleted account remains cryptographically valid until expiry because there is no token revocation list.
+- **Dependency remediation:** replaced the deprecated `sqlite3`/`sqlite` driver stack with `better-sqlite3@13.2.0`, and updated the Angular toolchain to patched 22.3.x releases. The backend lockfile no longer contains `sqlite3`, `sqlite`, `node-gyp` or `tar`; both backend and frontend `npm audit` checks reported zero vulnerabilities in CI on 26 December 2026. CI now runs `npm audit --audit-level=moderate` after each clean install.
 
-Response:
-
-```json
-{
-  "id": 1,
-  "name": "John",
-  "surname": "Doe",
-  "age": 25,
-  "pet": "Dog"
-}
-```
-
-### API notes
-
-- IDs are generated automatically using SQLite AUTOINCREMENT.
-- Names and surnames cannot be empty.
-- Age must be a non-negative number; the frontend additionally requires a whole number.
-- Pet names are optional.
-- Invalid requests return appropriate HTTP status codes.
-- DELETE `/api/persons` removes all records and resets the ID sequence.
-- PUT `/api/persons/:id` returns the updated person using SQLite's `RETURNING` clause.
-
-### Current limitations
-
-- No authentication or authorization.
-- The frontend does not currently expose a button for clearing the entire people table; single-record deletion is available.
-- Backend tests use an isolated in-memory SQLite database. The normal application database remains file-backed.
-- The `animals` table is initialized in SQLite but is not exposed through the REST API.
-
-### Why implement this?
-
-The purpose of this project is to practise full-stack web application development. The project covers REST API design, Angular component architecture, SQLite persistence, request validation, CRUD operations, integration testing, and sample data generation while maintaining a clean separation between frontend, backend, and database layers.
+This is an academic/portfolio learning project, not a production-ready identity or multi-user authorization system.

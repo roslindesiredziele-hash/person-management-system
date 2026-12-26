@@ -16,24 +16,45 @@ function findButton(fixture: ComponentFixture<PersonTab>, label: string): HTMLBu
   return match;
 }
 
+function setValue(fixture: ComponentFixture<PersonTab>, selector: string, value: string, eventName = 'input'): void {
+  const field = fixture.nativeElement.querySelector(selector) as HTMLInputElement | HTMLSelectElement;
+  field.value = value;
+  field.dispatchEvent(new Event(eventName));
+  fixture.detectChanges();
+}
+
+async function createTab(loggedIn: boolean) {
+  localStorage.clear();
+  if (loggedIn) {
+    localStorage.setItem('pms.token', 'test-token');
+    localStorage.setItem('pms.user', 'tester');
+  }
+
+  await TestBed.configureTestingModule({
+    imports: [PersonTab],
+    providers: [provideHttpClient(), provideHttpClientTesting()],
+  }).compileComponents();
+
+  const httpTesting = TestBed.inject(HttpTestingController);
+  const fixture = TestBed.createComponent(PersonTab);
+  fixture.detectChanges();
+  httpTesting.expectOne('api/persons').flush(people);
+  fixture.detectChanges();
+  return { fixture, httpTesting };
+}
+
 describe('PersonTab', () => {
   let fixture: ComponentFixture<PersonTab>;
   let httpTesting: HttpTestingController;
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [PersonTab],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
-    }).compileComponents();
-
-    httpTesting = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(PersonTab);
-    fixture.detectChanges();
-    httpTesting.expectOne('api/persons').flush(people);
-    fixture.detectChanges();
+    ({ fixture, httpTesting } = await createTab(true));
   });
 
-  afterEach(() => httpTesting.verify());
+  afterEach(() => {
+    httpTesting.verify();
+    localStorage.clear();
+  });
 
   it('renders the people returned by the API', () => {
     expect(fixture.nativeElement.textContent).toContain('Ada');
@@ -48,6 +69,39 @@ describe('PersonTab', () => {
 
     expect(fixture.nativeElement.textContent).toContain('Ada');
     expect(fixture.nativeElement.textContent).not.toContain('Grace');
+  });
+
+  it('filters by age range', () => {
+    setValue(fixture, '#people-min-age', '50');
+    expect(fixture.nativeElement.textContent).not.toContain('Ada');
+    expect(fixture.nativeElement.textContent).toContain('Grace');
+
+    setValue(fixture, '#people-max-age', '40');
+    expect(fixture.nativeElement.textContent).toContain('No people found.');
+  });
+
+  it('filters by pet and resets all filters', () => {
+    TestBed.inject(PersonService).loadPeople();
+    httpTesting.expectOne('api/persons').flush([...people, { id: 3, name: 'Linus', surname: 'Torvalds', age: 55 }]);
+    fixture.detectChanges();
+
+    setValue(fixture, '#people-pet-filter', 'without', 'change');
+    expect(fixture.nativeElement.textContent).toContain('Linus');
+    expect(fixture.nativeElement.textContent).not.toContain('Ada');
+
+    findButton(fixture, 'Reset').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Ada');
+    expect(fixture.nativeElement.textContent).toContain('Linus');
+  });
+
+  it('sorts by age in descending order', () => {
+    setValue(fixture, '#people-sort', 'age', 'change');
+    setValue(fixture, '#people-order', 'desc', 'change');
+
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr');
+    expect(rows[0].textContent).toContain('Grace');
+    expect(rows[1].textContent).toContain('Ada');
   });
 
   it('edits a person and reloads the list after the API responds', () => {
@@ -91,6 +145,22 @@ describe('PersonTab', () => {
     expect(fixture.nativeElement.textContent).toContain('age must be a non-negative integer');
   });
 
+  it('rejects unsafe integer ages without sending an API request', () => {
+    findButton(fixture, 'Edit').click();
+    fixture.detectChanges();
+
+    const age = fixture.nativeElement.querySelector('[aria-label="Edit age"]') as HTMLInputElement;
+    age.value = '9007199254740992';
+    age.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    findButton(fixture, 'Save').click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('age must be a non-negative integer');
+    httpTesting.expectNone('api/persons/1');
+  });
+
   it('deletes a person and refreshes the list', () => {
     const deleteButton = fixture.nativeElement.querySelector('[aria-label="Delete Ada Lovelace"]') as HTMLButtonElement;
     deleteButton.click();
@@ -127,5 +197,18 @@ describe('PersonTab', () => {
     const rows = fixture.nativeElement.querySelectorAll('tbody tr');
     expect(rows.length).toBe(1);
     expect(rows[0].textContent).toContain('Person11');
+  });
+});
+
+describe('PersonTab as a guest', () => {
+  it('shows the list but no edit or delete controls', async () => {
+    const { fixture, httpTesting } = await createTab(false);
+
+    expect(fixture.nativeElement.textContent).toContain('Ada');
+    expect(fixture.nativeElement.textContent).not.toContain('Actions');
+    expect(fixture.nativeElement.querySelector('[aria-label="Delete Ada Lovelace"]')).toBeNull();
+
+    httpTesting.verify();
+    localStorage.clear();
   });
 });

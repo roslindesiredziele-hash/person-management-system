@@ -1,0 +1,180 @@
+<div class="page-head">
+  <div>
+    <h1>Pets</h1>
+    <p>Every pet belongs to a person. Browse and filter; sign in to make changes.</p>
+  </div>
+</div>
+
+@if (auth.isLoggedIn()) {
+  <section class="card" aria-labelledby="add-pet-title">
+    <h2 id="add-pet-title">Add a pet</h2>
+
+    @if (people().length === 0) {
+      <p class="alert alert-info">There are no people yet. <a routerLink="/people">Add a person</a> first, then give them a pet.</p>
+    } @else {
+      <form (ngSubmit)="addPet()" novalidate>
+        <div class="form-grid">
+          <div>
+            <label for="pet-name">Name</label>
+            <input id="pet-name" name="name" type="text" [(ngModel)]="newPet.name" required>
+          </div>
+          <div>
+            <label for="pet-species">Species</label>
+            <input id="pet-species" name="species" type="text" placeholder="dog, cat, parrot…" [(ngModel)]="newPet.species" required>
+          </div>
+          <div>
+            <label for="pet-breed">Breed (optional)</label>
+            <input id="pet-breed" name="breed" type="text" [(ngModel)]="newPet.breed">
+          </div>
+          <div>
+            <label for="pet-age">Age (optional)</label>
+            <input id="pet-age" name="age" type="number" min="0" max="100" step="1" [(ngModel)]="newPet.age">
+          </div>
+          <div>
+            <label for="pet-owner">Owner</label>
+            <select id="pet-owner" name="owner" [(ngModel)]="newPet.ownerId" required>
+              <option [ngValue]="null">Choose an owner</option>
+              @for (person of people(); track person.id) {
+                <option [ngValue]="person.id">{{ person.name }} {{ person.surname }}</option>
+              }
+            </select>
+          </div>
+        </div>
+        <button type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Add pet' }}</button>
+      </form>
+    }
+  </section>
+} @else {
+  <p class="alert alert-info">You are browsing as a guest. <a routerLink="/login">Sign in</a> to add, edit or delete pets.</p>
+}
+
+<section class="card" aria-label="Pet list">
+  <div class="page-head">
+    <h2>Pet list</h2>
+    <p>{{ filtered().length }} of {{ pets().length }} shown</p>
+  </div>
+
+  <div class="toolbar">
+    <div class="wide">
+      <label for="pet-search">Search pets</label>
+      <input id="pet-search" type="search" placeholder="Search name, species, breed or owner"
+        [ngModel]="search()" (ngModelChange)="setSearch($event)">
+    </div>
+
+    <div>
+      <label for="pet-species-filter">Species</label>
+      <select id="pet-species-filter" [ngModel]="speciesFilter()" (ngModelChange)="setSpecies($event)">
+        <option value="all">All species</option>
+        @for (item of species(); track item) {
+          <option [value]="item">{{ item }}</option>
+        }
+      </select>
+    </div>
+
+    <div>
+      <label for="pet-owner-filter">Owner</label>
+      <select id="pet-owner-filter" [ngModel]="ownerFilter()" (ngModelChange)="setOwner($event)">
+        <option value="all">All owners</option>
+        @for (person of people(); track person.id) {
+          <option [value]="person.id">{{ person.name }} {{ person.surname }}</option>
+        }
+      </select>
+    </div>
+
+    <div>
+      <label for="pet-sort">Sort by</label>
+      <select id="pet-sort" [ngModel]="sortKey()" (ngModelChange)="setSort($event)">
+        <option value="id">Added order</option>
+        <option value="name">Name</option>
+        <option value="species">Species</option>
+        <option value="age">Age</option>
+        <option value="owner">Owner</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="pet-order">Order</label>
+      <select id="pet-order" [ngModel]="sortDirection()" (ngModelChange)="setDirection($event)">
+        <option value="asc">Ascending</option>
+        <option value="desc">Descending</option>
+      </select>
+    </div>
+
+    <div>
+      <button type="button" (click)="resetFilters()" [disabled]="!hasActiveFilters()">Reset</button>
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <p class="alert alert-error" role="alert">{{ errorMessage() }}</p>
+  }
+
+  <div class="table-wrap">
+    <table class="stack">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Species</th>
+          <th>Breed</th>
+          <th>Age</th>
+          <th>Owner</th>
+          @if (auth.isLoggedIn()) {
+            <th>Actions</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (pet of visible(); track pet.id) {
+          <tr>
+            @if (editingId() === pet.id && editDraft) {
+              <td data-label="Name"><input aria-label="Edit pet name" [(ngModel)]="editDraft.name"></td>
+              <td data-label="Species"><input aria-label="Edit pet species" [(ngModel)]="editDraft.species"></td>
+              <td data-label="Breed"><input aria-label="Edit pet breed" [(ngModel)]="editDraft.breed"></td>
+              <td data-label="Age"><input aria-label="Edit pet age" type="number" min="0" max="100" step="1" [(ngModel)]="editDraft.age"></td>
+              <td data-label="Owner">
+                <select aria-label="Edit pet owner" [(ngModel)]="editDraft.ownerId">
+                  @for (person of people(); track person.id) {
+                    <option [ngValue]="person.id">{{ person.name }} {{ person.surname }}</option>
+                  }
+                </select>
+              </td>
+              <td class="full">
+                <div class="row-actions">
+                  <button type="button" (click)="saveEdit()">Save</button>
+                  <button type="button" (click)="cancelEdit()">Cancel</button>
+                </div>
+              </td>
+            } @else {
+              <td data-label="Name">
+                <span class="who">
+                  <span class="avatar" aria-hidden="true" [style.background]="avatarColor(pet)">{{ initials(pet) }}</span>
+                  {{ pet.name }}
+                </span>
+              </td>
+              <td data-label="Species"><span class="pill">{{ pet.species }}</span></td>
+              <td data-label="Breed">{{ pet.breed || '---' }}</td>
+              <td data-label="Age" class="num">{{ pet.age ?? '---' }}</td>
+              <td data-label="Owner">{{ pet.ownerName }}</td>
+              @if (auth.isLoggedIn()) {
+                <td class="full">
+                  <div class="row-actions">
+                    <button type="button" (click)="startEdit(pet)" [attr.aria-label]="'Edit ' + pet.name">Edit</button>
+                    <button type="button" class="danger" (click)="deletePet(pet)" [attr.aria-label]="'Delete ' + pet.name">Delete</button>
+                  </div>
+                </td>
+              }
+            }
+          </tr>
+        } @empty {
+          <tr><td class="empty-cell empty" [attr.colspan]="auth.isLoggedIn() ? 6 : 5">No pets found.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="pager" aria-label="Pet list pagination">
+    <button type="button" (click)="previousPage()" [disabled]="page() <= 1">Previous</button>
+    <span>Page {{ page() }} of {{ pageCount() }}</span>
+    <button type="button" (click)="nextPage()" [disabled]="page() >= pageCount()">Next</button>
+  </nav>
+</section>
