@@ -1,8 +1,5 @@
 name: Full-stack CI
 
-permissions:
-  contents: write
-
 on:
   workflow_dispatch:
   push:
@@ -36,18 +33,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm install --global npm@11.19.1
-      - run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts
-      - run: npm audit fix
-      - name: Commit remediated frontend lockfile
-        run: |
-          if ! git diff --quiet -- package.json package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package.json package-lock.json
-            git commit -m "chore(deps): remediate frontend audit advisories"
-            git push
-          fi
       - run: npm ci
+      - run: npm audit --audit-level=moderate
       - run: npm audit --audit-level=moderate
       - run: npm test -- --watch=false
       - run: npm run build
