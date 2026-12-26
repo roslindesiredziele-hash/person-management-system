@@ -1,6 +1,7 @@
 name: Full-stack CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [master, main, upgrade, "portfolio/**"]
   pull_request:
