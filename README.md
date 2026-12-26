@@ -22,7 +22,7 @@ npm ci
 cd ..
 ```
 
-The frontend declares `npm@11.19.1` in its `packageManager` field; use that version when installing its lockfile. The frontend CI job installs the same npm version before running `npm ci`.
+The frontend declares `npm@11.19.1` in its `packageManager` field; use that version when installing its lockfile. Both CI jobs install npm 11.19.1 before running `npm ci`.
 
 Start the backend with `npm run dev` (default `http://localhost:2000`). In a separate terminal run `cd frontend && npm run dev` (default `http://localhost:4200`). The frontend development server proxies `/api` requests to the backend.
 
@@ -76,7 +76,7 @@ npm test -- --watch=false
 npm run build
 ```
 
-Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. Migration regression tests create their own in-memory database and verify both successful migration and preservation of orphaned legacy data. `db-adapter.test.ts` covers scalar and array parameter binding and rejects unsupported parameter values. On 26 December 2026, CI passed 42 backend tests across 8 files and 32 frontend tests across 8 files; both backend and frontend builds succeeded. The GitHub Actions workflow uses the committed lockfiles with `npm ci` and runs backend tests/build and frontend tests/build on pushes to `master`, `main`, `upgrade` and `portfolio/**`, and on pull requests targeting `master`, `main` or `upgrade`.
+Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. Migration regression tests create their own in-memory database and verify both successful migration and preservation of orphaned legacy data. `db-adapter.test.ts` covers scalar and array parameter binding and rejects unsupported parameter values. On 26 December 2026, CI passed 43 backend tests across 8 files and 32 frontend tests across 8 files; both backend and frontend builds succeeded. The GitHub Actions workflow uses the committed lockfiles with `npm ci` and runs backend tests/build and frontend tests/build on pushes to `master`, `main`, `upgrade` and `portfolio/**`, and on pull requests targeting `master`, `main` or `upgrade`.
 
 ## Project structure
 
