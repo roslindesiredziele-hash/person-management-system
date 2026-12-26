@@ -1,5 +1,8 @@
 name: Full-stack CI
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:
