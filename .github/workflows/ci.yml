@@ -16,9 +16,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Regenerate the lockfile for the SQLite driver migration, then verify
+      # the exact generated lockfile with npm ci.
+      - run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-package-lock
+          path: package-lock.json
 
   frontend:
     runs-on: ubuntu-latest

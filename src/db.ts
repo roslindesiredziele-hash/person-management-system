@@ -1,13 +1,93 @@
-import sqlite3 from "sqlite3";
-import { open } from "sqlite";
+import Database from "better-sqlite3";
 
-export const db = await open({
-    filename: process.env.DATABASE_PATH ?? './data/app.sqlite3',
-    driver: sqlite3.Database
-});
+type SqlValue = string | number | bigint | null | Buffer | Uint8Array;
+
+interface StatementLike {
+    get(...params: SqlValue[]): unknown;
+    all(...params: SqlValue[]): unknown[];
+    run(...params: SqlValue[]): { changes: number };
+}
+
+export interface DatabaseConnection {
+    get<T>(sql: string, params?: unknown): Promise<T | undefined>;
+    all<T>(sql: string, params?: unknown): Promise<T>;
+    run(sql: string, params?: unknown): Promise<{ changes: number }>;
+    exec(sql: string): Promise<void>;
+    close(): Promise<void>;
+}
+
+function toParameters(params: unknown): SqlValue[] {
+    if (params === undefined) {
+        return [];
+    }
+
+    const values = Array.isArray(params) ? params : [params];
+
+    return values.map((value): SqlValue => {
+        if (
+            value === null ||
+            typeof value === "string" ||
+            typeof value === "number" ||
+            typeof value === "bigint" ||
+            Buffer.isBuffer(value) ||
+            value instanceof Uint8Array
+        ) {
+            return value;
+        }
+
+        throw new TypeError("Unsupported SQLite parameter type");
+    });
+}
+
+/**
+ * Small promise-shaped adapter around better-sqlite3.
+ *
+ * The adapter preserves the existing get/all/run/exec call sites while using
+ * better-sqlite3's synchronous native API internally. Queries are therefore
+ * synchronous and should remain short; this project is not intended for
+ * high-concurrency or large-result workloads.
+ */
+class SqliteDatabase implements DatabaseConnection {
+    private readonly native: Database.Database;
+
+    constructor(filename: string) {
+        this.native = new Database(filename);
+    }
+
+    async get<T>(sql: string, params?: unknown): Promise<T | undefined> {
+        const statement = this.native.prepare(sql) as unknown as StatementLike;
+        return statement.get(...toParameters(params)) as T | undefined;
+    }
+
+    async all<T>(sql: string, params?: unknown): Promise<T> {
+        const statement = this.native.prepare(sql) as unknown as StatementLike;
+        return statement.all(...toParameters(params)) as T;
+    }
+
+    async run(sql: string, params?: unknown): Promise<{ changes: number }> {
+        const statement = this.native.prepare(sql) as unknown as StatementLike;
+        return statement.run(...toParameters(params));
+    }
+
+    async exec(sql: string): Promise<void> {
+        this.native.exec(sql);
+    }
+
+    async close(): Promise<void> {
+        this.native.close();
+    }
+}
+
+export function createDatabase(filename: string): DatabaseConnection {
+    return new SqliteDatabase(filename);
+}
+
+export const db = createDatabase(
+    process.env.DATABASE_PATH ?? "./data/app.sqlite3"
+);
 
 // Enforce foreign keys so deleting a person also removes their pets.
-await db.exec('PRAGMA foreign_keys = ON');
+await db.exec("PRAGMA foreign_keys = ON");
 
 await db.exec(`
     CREATE TABLE IF NOT EXISTS people (
@@ -40,14 +120,16 @@ await db.exec(`
     )
 `);
 
-await db.exec('CREATE INDEX IF NOT EXISTS idx_pets_owner ON pets(owner_id)');
+await db.exec("CREATE INDEX IF NOT EXISTS idx_pets_owner ON pets(owner_id)");
 
 /**
  * Migrates the legacy animals table without silently discarding rows whose
  * owner no longer exists. On invalid legacy data the transaction is rolled
  * back and the original table is retained for manual repair.
  */
-export async function migrateLegacyAnimals(database: typeof db = db): Promise<void> {
+export async function migrateLegacyAnimals(
+    database: DatabaseConnection = db
+): Promise<void> {
     const legacyAnimals = await database.get(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'animals'"
     );
@@ -56,7 +138,7 @@ export async function migrateLegacyAnimals(database: typeof db = db): Promise<vo
         return;
     }
 
-    await database.exec('BEGIN IMMEDIATE');
+    await database.exec("BEGIN IMMEDIATE");
     try {
         const orphaned = await database.get<{ count: number }>(`
             SELECT COUNT(*) AS count
@@ -75,10 +157,10 @@ export async function migrateLegacyAnimals(database: typeof db = db): Promise<vo
             INSERT INTO pets (name, species, breed, owner_id)
             SELECT name, species, breed, ownerId FROM animals
         `);
-        await database.exec('DROP TABLE animals');
-        await database.exec('COMMIT');
+        await database.exec("DROP TABLE animals");
+        await database.exec("COMMIT");
     } catch (error) {
-        await database.exec('ROLLBACK');
+        await database.exec("ROLLBACK");
         throw error;
     }
 }

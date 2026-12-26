@@ -1,7 +1,7 @@
 {
   "name": "person-management-system",
   "version": "1.0.0",
-  "description": "Full-stack person management application built with Angular, Express, TypeScript, SQLite, and Faker. Features REST APIs, data persistence, sample data generation, and reactive Angular forms.",
+  "description": "Full-stack person management application built with Angular, Express, TypeScript, better-sqlite3, and Faker.",
   "keywords": [],
   "repository": {
     "type": "git",
@@ -11,6 +11,9 @@
   "author": "Desire Roslin Dziele",
   "type": "module",
   "main": "index.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "test": "vitest run",
     "gen": "tsx ads/gendata.ts",
@@ -20,13 +23,13 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "express": "^5.3.0",
-    "morgan": "^1.12.1",
-    "sqlite": "^5.1.1",
-    "sqlite3": "^6.0.1"
+    "morgan": "^1.12.1"
   },
   "devDependencies": {
     "@faker-js/faker": "^10.6.0",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^5.0.6",
     "@types/morgan": "^1.9.10",
     "@types/node": "^26.6.6",
@@ -37,7 +40,6 @@
     "vitest": "^5.1.0"
   },
   "allowScripts": {
-    "esbuild@0.28.2": true,
-    "sqlite3@6.0.1": true
+    "esbuild@0.28.2": true
   }
 }
