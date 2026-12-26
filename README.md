@@ -13,7 +13,7 @@ A learning-focused full-stack application for managing people and their pets, bu
 
 ## Requirements and installation
 
-Node.js 22 or newer and npm. Install both applications using the committed lockfiles:
+Node.js 22.22.3 or newer and npm 11.19.1. The Angular 22 toolchain requires Node.js 22.22.3 or newer. Install both applications using the committed lockfiles:
 
 ```bash
 npm ci
