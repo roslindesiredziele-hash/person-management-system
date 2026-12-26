@@ -1,5 +1,7 @@
 # Person Management System
 
+> **Branch status:** This README describes the public `upgrade` branch. It has not yet been merged into the repository's default `master` branch; the default branch may not contain the implementation described below.
+
 A learning-focused full-stack application for managing people and their pets, built with Angular, Express, TypeScript and better-sqlite3.
 
 ## Features
@@ -97,6 +99,6 @@ Backend tests configure an in-memory SQLite database through `src/tests/setup.ts
 - Rate limiting is in-memory and per process, not a distributed control. When deployed behind a reverse proxy, configure Express proxy trust deliberately so client IPs are interpreted correctly.
 - There is deliberately no collection-wide bulk-delete endpoint; people are deleted one record at a time.
 - Authentication is stateless: a token for a deleted account remains cryptographically valid until expiry because there is no token revocation list.
-- **Dependency remediation:** replaced the deprecated `sqlite3`/ `sqlite` driver stack with `better-sqlite3@13.2.0`. The committed backend lockfile no longer contains `sqlite3`, `sqlite`, `node-gyp` or `tar`; backend dependency installation reported zero known vulnerabilities in CI on 26 December 2026.
+- **Dependency remediation:** replaced the deprecated `sqlite3`/`sqlite` driver stack with `better-sqlite3@13.2.0`, and updated the Angular toolchain to patched 22.3.x releases. The backend lockfile no longer contains `sqlite3`, `sqlite`, `node-gyp` or `tar`; both backend and frontend `npm audit` checks reported zero vulnerabilities in CI on 26 December 2026. CI now runs `npm audit --audit-level=moderate` after each clean install.
 
 This is an academic/portfolio learning project, not a production-ready identity or multi-user authorization system.
