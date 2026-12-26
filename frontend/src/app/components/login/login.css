@@ -1,0 +1,9 @@
+:host { display: block; }
+.login-card { width: min(26rem, 100%); margin: 2rem auto; }
+form { display: grid; gap: 1rem; margin-top: 1rem; }
+.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin-top: 1rem; }
+.mode-switch button[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}

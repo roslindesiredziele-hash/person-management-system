@@ -1,9 +1,28 @@
-<div class="container">
+<a class="skip" href="#main">Skip to content</a>
 
-  <h1>Person Management System</h1>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" routerLink="/people">
+      <span class="brand-mark" aria-hidden="true">PM</span>
+      <span class="brand-text">Person Management System</span>
+    </a>
 
-  <app-person-form></app-person-form>
+    <nav class="nav" aria-label="Main">
+      <a routerLink="/people" routerLinkActive="active">People</a>
+      <a routerLink="/pets" routerLinkActive="active">Pets</a>
+    </nav>
 
-  <app-person-tab></app-person-tab>
+    <div class="session">
+      @if (auth.isLoggedIn()) {
+        <span class="user-chip">{{ auth.username() }}</span>
+        <button type="button" (click)="signOut()">Sign out</button>
+      } @else {
+        <a class="btn" routerLink="/login">Sign in</a>
+      }
+    </div>
+  </div>
+</header>
 
-</div>
+<main id="main" class="page">
+  <router-outlet />
+</main>

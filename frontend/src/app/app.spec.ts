@@ -1,38 +1,41 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { App } from './app';
+import { routes } from './app.routes';
 
 describe('App', () => {
-  let httpTesting: HttpTestingController;
-
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
-
-    httpTesting = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => {
-    httpTesting.verify();
-  });
+  afterEach(() => localStorage.clear());
 
-  it('should create the app and load the initial people list', () => {
+  it('shows the application name, navigation and a sign-in link for guests', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
-    httpTesting.expectOne('api/persons').flush([]);
-    expect(fixture.componentInstance).toBeTruthy();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Person Management System');
+    expect(root.querySelector('nav[aria-label="Main"]')?.textContent).toContain('Pets');
+    expect(root.textContent).toContain('Sign in');
+    expect(root.textContent).not.toContain('Sign out');
   });
 
-  it('should render the application heading', () => {
+  it('shows the signed-in user and a sign-out button', () => {
+    localStorage.setItem('pms.token', 'test-token');
+    localStorage.setItem('pms.user', 'ada');
+
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
-    httpTesting.expectOne('api/persons').flush([]);
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Person Management');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('ada');
+    expect(root.textContent).toContain('Sign out');
   });
 });

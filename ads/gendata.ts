@@ -45,12 +45,33 @@ p2.print();*/
 
 async function getAnimal(): Promise<string> {
     const address: string = "https://extinct-api.herokuapp.com/api/v1/animal/";
-    const data1 = await fetch(address);
-    if (!data1.ok) {
-        throw new Error('no data received');
+    const response = await fetch(address);
+    if (response.ok) {
+        throw new Error(`Animal API returned HTTP ${response.status}`);
     }
-    const data2 = await data1.json();
-    return data2.data[0].commonName;
+    const data: unknown = await response.json();
+
+    if (typeof data !== "object" ||
+        data === null ||
+        !("data" in data) ||
+        !Array.isArray(data.data))
+        {
+            throw new Error("Invalid animal API response");
+        }
+
+    const animal = data.data[0];
+
+    if (
+        typeof animal !== "object" ||
+        animal === null ||
+        !("commonName" in animal) ||
+        typeof animal.commonName !== "string" ||
+        animal.commonName.trim().length === 0)
+    {
+        throw new Error("Invalid animal name");
+    }
+
+    return animal.commonName.trim();
 }
 
 async function main(): Promise<void> {

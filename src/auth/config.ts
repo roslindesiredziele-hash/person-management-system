@@ -1,0 +1,50 @@
+import { randomBytes } from "node:crypto";
+
+const DEV_SECRET = randomBytes(32).toString("hex");
+
+export function getJwtSecret(): string {
+    const secret = process.env.JWT_SECRET;
+
+    if (secret !== undefined) {
+        if (Buffer.byteLength(secret, "utf8") < 32) {
+            throw new Error(
+                "JWT_SECRET must contain at least 32 bytes"
+            );
+        }
+
+        return secret;
+    }
+
+    if (process.env.NODE_ENV === "production") {
+        throw new Error(
+            "JWT_SECRET must be configured in production"
+        );
+    }
+
+    return DEV_SECRET;
+}
+
+const DEFAULT_TTL = 8 * 60 * 60;
+const MAX_TTL = 24 * 60 * 60;
+
+export function getTokenTtlSeconds(): number {
+    const configured = process.env.JWT_TTL_SECONDS;
+
+    if (configured === undefined) {
+        return DEFAULT_TTL;
+    }
+
+    const ttl = Number(configured);
+
+    if (
+        !Number.isSafeInteger(ttl) ||
+        ttl <= 0 ||
+        ttl > MAX_TTL
+    ) {
+        throw new Error(
+            "JWT_TTL_SECONDS must be between 1 and 86400"
+        );
+    }
+
+    return ttl;
+}

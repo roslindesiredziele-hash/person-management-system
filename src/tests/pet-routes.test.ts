@@ -1,0 +1,92 @@
+import request from 'supertest';
+import { beforeAll, beforeEach, describe, it, expect } from 'vitest';
+import app from '../server.ts';
+import { db } from '../db.ts';
+import { authHeader } from './helpers.ts';
+
+let auth: { Authorization: string };
+let ownerId: number;
+
+beforeAll(async () => {
+    auth = await authHeader();
+});
+
+beforeEach(async () => {
+    await db.exec('DELETE FROM people');
+    await db.run("DELETE FROM sqlite_sequence WHERE name IN ('people', 'pets')");
+    const owner = await request(app).post('/api/persons').set(auth).send({ name: 'Grace', surname: 'Hopper', age: 85 });
+    ownerId = owner.body.id;
+});
+
+async function addPet(pet: Record<string, unknown>) {
+    return request(app).post('/api/pets').set(auth).send({ ownerId, ...pet });
+}
+
+describe('pets CRUD', () => {
+    it('creates, reads, updates and deletes a pet', async () => {
+        const created = await addPet({ name: 'Rex', species: 'dog', breed: 'Labrador', age: 3 });
+        expect(created.status).toBe(201);
+        expect(created.body).toMatchObject({ name: 'Rex', species: 'dog', ownerName: 'Grace Hopper' });
+
+        const read = await request(app).get(`/api/pets/${created.body.id}`);
+        expect(read.status).toBe(200);
+        expect(read.body.breed).toBe('Labrador');
+
+        const updated = await request(app).put(`/api/pets/${created.body.id}`).set(auth).send({
+            name: 'Rexy', species: 'dog', ownerId,
+        });
+        expect(updated.status).toBe(200);
+        expect(updated.body.name).toBe('Rexy');
+        expect(updated.body.breed).toBeNull();
+
+        expect((await request(app).delete(`/api/pets/${created.body.id}`).set(auth)).status).toBe(200);
+        expect((await request(app).delete(`/api/pets/${created.body.id}`).set(auth)).status).toBe(404);
+    });
+
+    it('requires authentication for writes but not for reads', async () => {
+        expect((await request(app).post('/api/pets').send({ name: 'X', species: 'cat', ownerId })).status).toBe(401);
+        expect((await request(app).get('/api/pets')).status).toBe(200);
+    });
+
+    it('validates input and the owner', async () => {
+        expect((await addPet({ name: ' ', species: 'dog' })).body.error).toBe('wrong name');
+        expect((await addPet({ name: 'Rex', species: '' })).body.error).toBe('wrong species');
+        expect((await addPet({ name: 'Rex', species: 'dog', age: -2 })).body.error).toBe('wrong age');
+        expect((await addPet({ name: 'Rex', species: 'dog', ownerId: 999 })).body.error).toBe('wrong ownerId');
+        expect((await request(app).get('/api/pets/abc')).status).toBe(400);
+        expect((await request(app).get('/api/pets/999')).status).toBe(404);
+    });
+});
+
+describe('pet filters', () => {
+    beforeEach(async () => {
+        await addPet({ name: 'Rex', species: 'Dog', age: 3 });
+        await addPet({ name: 'Tom', species: 'cat', age: 9 });
+        await addPet({ name: 'Rio', species: 'dog', age: 5 });
+    });
+
+    it('filters by species regardless of case, owner and age', async () => {
+        expect((await request(app).get('/api/pets?species=DOG')).body).toHaveLength(2);
+        expect((await request(app).get(`/api/pets?ownerId=${ownerId}`)).body).toHaveLength(3);
+        expect((await request(app).get('/api/pets?minAge=4&maxAge=6')).body.map((p: { name: string }) => p.name)).toEqual(['Rio']);
+        expect((await request(app).get('/api/pets?q=hopper')).body).toHaveLength(3);
+    });
+
+    it('sorts, paginates and lists species', async () => {
+        const page = await request(app).get('/api/pets?sort=age&order=desc&page=1&pageSize=2');
+        expect(page.body.map((p: { name: string }) => p.name)).toEqual(['Tom', 'Rio']);
+        expect(page.headers['x-total-count']).toBe('3');
+
+        const species = await request(app).get('/api/pets/species');
+        expect(species.body).toEqual(['cat', 'dog']);
+    });
+
+    it('lists the pets of one person and removes them when the person is deleted', async () => {
+        const mine = await request(app).get(`/api/persons/${ownerId}/pets`);
+        expect(mine.body).toHaveLength(3);
+        expect((await request(app).get('/api/persons/999/pets')).status).toBe(404);
+
+        await request(app).delete(`/api/persons/${ownerId}`).set(auth);
+        expect((await request(app).get('/api/pets')).body).toEqual([]);
+    });
+});

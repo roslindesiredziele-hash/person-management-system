@@ -1,52 +1,118 @@
-<h2>People List</h2>
+<div class="page-head">
+  <h2>People List</h2>
+  <p>{{ filteredPeople().length }} of {{ peopleTab().length }} shown</p>
+</div>
 
-<label for="people-search">Search people</label>
-<input id="people-search" type="search" [(ngModel)]="searchTerm" (ngModelChange)="onSearchChange()" placeholder="Search name, surname or pet">
+<div class="toolbar">
+  <div class="wide">
+    <label for="people-search">Search people</label>
+    <input id="people-search" type="search" [(ngModel)]="searchTerm" (ngModelChange)="onSearchChange()" placeholder="Search name, surname or pet">
+  </div>
+
+  <div>
+    <label for="people-min-age">Minimum age</label>
+    <input id="people-min-age" type="number" min="0" step="1" [(ngModel)]="minAge" (ngModelChange)="onSearchChange()">
+  </div>
+
+  <div>
+    <label for="people-max-age">Maximum age</label>
+    <input id="people-max-age" type="number" min="0" step="1" [(ngModel)]="maxAge" (ngModelChange)="onSearchChange()">
+  </div>
+
+  <div>
+    <label for="people-pet-filter">Pet</label>
+    <select id="people-pet-filter" [(ngModel)]="petFilter" (ngModelChange)="onSearchChange()">
+      <option value="any">Any</option>
+      <option value="with">Has a pet</option>
+      <option value="without">No pet</option>
+    </select>
+  </div>
+
+  <div>
+    <label for="people-sort">Sort by</label>
+    <select id="people-sort" [(ngModel)]="sortKey" (ngModelChange)="onSearchChange()">
+      <option value="id">Added order</option>
+      <option value="name">Name</option>
+      <option value="surname">Surname</option>
+      <option value="age">Age</option>
+    </select>
+  </div>
+
+  <div>
+    <label for="people-order">Order</label>
+    <select id="people-order" [(ngModel)]="sortDirection" (ngModelChange)="onSearchChange()">
+      <option value="asc">Ascending</option>
+      <option value="desc">Descending</option>
+    </select>
+  </div>
+
+  <div>
+    <button type="button" (click)="resetFilters()" [disabled]="!hasActiveFilters()">Reset</button>
+  </div>
+</div>
 
 @if (errorMessage) {
-  <p role="alert">{{ errorMessage }}</p>
+  <p class="alert alert-error" role="alert">{{ errorMessage }}</p>
 }
 
-<table>
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Surname</th>
-      <th>Age</th>
-      <th>Pet</th>
-      <th>Actions</th>
-    </tr>
-  </thead>
-  <tbody>
-    @for (p of visiblePeople(); track p.id) {
+<div class="table-wrap">
+  <table class="stack">
+    <thead>
       <tr>
-        @if (editingId === p.id && editDraft) {
-          <td><input aria-label="Edit name" [(ngModel)]="editDraft.name"></td>
-          <td><input aria-label="Edit surname" [(ngModel)]="editDraft.surname"></td>
-          <td><input aria-label="Edit age" type="number" min="0" step="1" [(ngModel)]="editDraft.age"></td>
-          <td><input aria-label="Edit pet" [(ngModel)]="editDraft.pet"></td>
-          <td>
-            <button type="button" (click)="saveEdit()">Save</button>
-            <button type="button" (click)="cancelEdit()">Cancel</button>
-          </td>
-        } @else {
-          <td>{{ p.name }}</td>
-          <td>{{ p.surname }}</td>
-          <td>{{ p.age }}</td>
-          <td>{{ p.pet || '---' }}</td>
-          <td>
-            <button type="button" (click)="startEdit(p)">Edit</button>
-            <button type="button" (click)="deletePerson(p)" [attr.aria-label]="'Delete ' + p.name + ' ' + p.surname">Delete</button>
-          </td>
+        <th>Name</th>
+        <th>Surname</th>
+        <th>Age</th>
+        <th>Pet</th>
+        <th>Pets</th>
+        @if (auth.isLoggedIn()) {
+          <th>Actions</th>
         }
       </tr>
-    } @empty {
-      <tr><td colspan="5">No people found.</td></tr>
-    }
-  </tbody>
-</table>
+    </thead>
+    <tbody>
+      @for (p of visiblePeople(); track p.id) {
+        <tr>
+          @if (editingId === p.id && editDraft) {
+            <td data-label="Name"><input aria-label="Edit name" [(ngModel)]="editDraft.name"></td>
+            <td data-label="Surname"><input aria-label="Edit surname" [(ngModel)]="editDraft.surname"></td>
+            <td data-label="Age"><input aria-label="Edit age" type="number" min="0" step="1" [(ngModel)]="editDraft.age"></td>
+            <td data-label="Pet"><input aria-label="Edit pet" [(ngModel)]="editDraft.pet"></td>
+            <td data-label="Pets" class="num">{{ p.petCount ?? 0 }}</td>
+            <td class="full">
+              <div class="row-actions">
+                <button type="button" (click)="saveEdit()">Save</button>
+                <button type="button" (click)="cancelEdit()">Cancel</button>
+              </div>
+            </td>
+          } @else {
+            <td data-label="Name">
+              <span class="who">
+                <span class="avatar" aria-hidden="true" [style.background]="avatarColor(p)">{{ initials(p) }}</span>
+                {{ p.name }}
+              </span>
+            </td>
+            <td data-label="Surname">{{ p.surname }}</td>
+            <td data-label="Age" class="num">{{ p.age }}</td>
+            <td data-label="Pet">{{ p.pet || '---' }}</td>
+            <td data-label="Pets" class="num">{{ p.petCount ?? 0 }}</td>
+            @if (auth.isLoggedIn()) {
+              <td class="full">
+                <div class="row-actions">
+                  <button type="button" (click)="startEdit(p)">Edit</button>
+                  <button type="button" class="danger" (click)="deletePerson(p)" [attr.aria-label]="'Delete ' + p.name + ' ' + p.surname">Delete</button>
+                </div>
+              </td>
+            }
+          }
+        </tr>
+      } @empty {
+        <tr><td class="empty-cell empty" [attr.colspan]="auth.isLoggedIn() ? 6 : 5">No people found.</td></tr>
+      }
+    </tbody>
+  </table>
+</div>
 
-<nav aria-label="People list pagination">
+<nav class="pager" aria-label="People list pagination">
   <button type="button" (click)="previousPage()" [disabled]="page <= 1">Previous</button>
   <span>Page {{ page }} of {{ pageCount() }}</span>
   <button type="button" (click)="nextPage()" [disabled]="page >= pageCount()">Next</button>

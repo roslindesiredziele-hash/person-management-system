@@ -1,0 +1,7 @@
+:host { display: grid; gap: 1.25rem; }
+form { display: grid; gap: 1rem; margin-top: 0.75rem; }
+form > button { justify-self: start; }
+
+@media (max-width: 720px) {
+  form > button { justify-self: stretch; }
+}
