@@ -15,11 +15,10 @@ export class PersonService {
         this.http.get<Person[]>(this.url).subscribe(
             {
                 next: (data) => {
-                    console.log("Persons loaded successfully:", data);
                     this._persons.set(data);
                 },
                 error: () => {
-                    console.error("problem with getting data:");
+                    console.error("Unable to load people.");
                 }
             }
         );

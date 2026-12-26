@@ -180,10 +180,3 @@ personRouterDb.delete('/:id', requireAuth, async (req: Request, res: Response) =
     }
     res.status(200).json({ message: `Person with id ${id} deleted successfully` });
 });
-
-// Removes every person (and, through the foreign key, every pet) and resets the id counters.
-personRouterDb.delete('/', requireAuth, async (_req: Request, res: Response) => {
-    await db.run('DELETE FROM people');
-    await db.run("DELETE FROM sqlite_sequence WHERE name IN ('people', 'pets')");
-    res.status(200).json({ message: 'All persons deleted successfully' });
-});

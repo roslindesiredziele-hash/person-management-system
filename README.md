@@ -52,7 +52,6 @@ Reading is public; write requests and `/api/auth/me` require `Authorization: Bea
 | GET, POST | `/api/persons` | List or create people |
 | GET, PUT, DELETE | `/api/persons/:id` | Read, update or delete a person |
 | GET | `/api/persons/:id/pets` | Pets owned by a person |
-| DELETE | `/api/persons` | Delete all people (authenticated) |
 | GET, POST | `/api/pets` | List or create pets |
 | GET | `/api/pets/species` | List species |
 | GET, PUT, DELETE | `/api/pets/:id` | Read, update or delete a pet |
@@ -96,7 +95,8 @@ Backend tests configure an in-memory SQLite database through `src/tests/setup.ts
 - Any authenticated user can modify any record; there is no ownership-based authorization or roles.
 - Tokens are stored in browser `localStorage`, with no refresh-token or revocation mechanism. Protect the application against XSS and use HTTPS for real credentials.
 - Rate limiting is in-memory and per process, not a distributed control. When deployed behind a reverse proxy, configure Express proxy trust deliberately so client IPs are interpreted correctly.
-- The frontend does not provide a bulk-delete button, although the authenticated API supports bulk deletion.
-- **Unresolved dependency risk:** the backend lockfile resolves `tar@7.5.24` through `sqlite3@6.0.1`. Current 2026 advisories affect this version, with several fixes available only in the `tar@8` line. The transitive dependency ranges still constrain this project to `tar@7`; no major-version override is applied without compatibility testing. See [GHSA-7c32-79xj-j3jp](https://github.com/advisories/GHSA-7c32-79xj-j3jp) and the [upstream node-gyp upgrade discussion](https://github.com/nodejs/node-gyp/issues/3395).
+- There is deliberately no collection-wide bulk-delete endpoint; people are deleted one record at a time.
+- Authentication is stateless: a token for a deleted account remains cryptographically valid until expiry because there is no token revocation list.
+- **Unresolved dependency risk:** the backend lockfile still resolves `tar@7.5.24` through `sqlite3@6.0.1` → `node-gyp`. [GHSA-7c32-79xj-j3jp](https://github.com/advisories/GHSA-7c32-79xj-j3jp) affects this version; the published fix is in `tar@8.0.2`. The current `node-gyp` extraction code is not yet verified against that breaking major-version change, so no untested override is applied. Treat native SQLite installation from source as a remaining supply-chain/build-time risk until an upstream-compatible patch is tested. See the [node-gyp upgrade discussion](https://github.com/nodejs/node-gyp/issues/3395).
 
 This is an academic/portfolio learning project, not a production-ready identity or multi-user authorization system.

@@ -81,7 +81,6 @@ describe('write access', () => {
         expect((await request(app).post('/api/persons').send(person)).status).toBe(401);
         expect((await request(app).put('/api/persons/1').send(person)).status).toBe(401);
         expect((await request(app).delete('/api/persons/1')).status).toBe(401);
-        expect((await request(app).delete('/api/persons')).status).toBe(401);
         expect((await request(app).post('/api/persons').set('Authorization', 'Bearer not-a-token').send(person)).status).toBe(401);
     });
 });
@@ -120,23 +119,21 @@ it('deletes a person and returns 404 when deleting it again', async () => {
     expect((await request(app).delete(`/api/persons/${id}`).set(auth)).status).toBe(404);
 });
 
-it('clears all people and resets the generated ID sequence', async () => {
-    await addPerson({ name: 'First', surname: 'Person', age: 20 });
-    await addPerson({ name: 'Second', surname: 'Person', age: 21 });
-
-    const clear = await request(app).delete('/api/persons').set(auth);
-    expect(clear.status).toBe(200);
-    expect((await request(app).get('/api/persons')).body).toEqual([]);
-
-    const next = await request(app).post('/api/persons').set(auth).send({
-        name: 'New', surname: 'First', age: 22,
-    });
-    expect(next.body.id).toBe(1);
-});
 
 it('rejects invalid person data', async () => {
     const res = await request(app).post('/api/persons').set(auth).send({
         name: '   ', surname: 'User', age: -1,
     });
     expect(res.status).toBe(400);
+});
+
+it('does not expose a collection-wide delete endpoint', async () => {
+    await addPerson({ name: 'Keep', surname: 'This', age: 30 });
+
+    const response = await request(app).delete('/api/persons').set(auth);
+    expect(response.status).toBe(404);
+
+    const remaining = await request(app).get('/api/persons');
+    expect(remaining.body).toHaveLength(1);
+    expect(remaining.body[0].name).toBe('Keep');
 });
