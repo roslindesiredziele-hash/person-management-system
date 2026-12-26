@@ -17,6 +17,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=moderate
       - run: npm test
       - run: npm run build
 
@@ -34,7 +35,6 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm install --global npm@11.19.1
       - run: npm ci
-      - run: npm audit --audit-level=moderate
       - run: npm audit --audit-level=moderate
       - run: npm test -- --watch=false
       - run: npm run build
