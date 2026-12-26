@@ -22,6 +22,16 @@ describe('authentication', () => {
         expect(duplicate.status).toBe(409);
     });
 
+    it('returns a conflict when concurrent registrations race for the same username', async () => {
+        const payload = { username: 'race_user', password: 'valid-password-1' };
+        const [first, second] = await Promise.all([
+            request(app).post('/api/auth/register').send(payload),
+            request(app).post('/api/auth/register').send(payload),
+        ]);
+
+        expect([first.status, second.status].sort((a, b) => a - b)).toEqual([201, 409]);
+    });
+
     it('logs in with the right password only', async () => {
         await request(app).post('/api/auth/register').send({ username: 'login_user', password: 'right-password-1' });
 

@@ -53,7 +53,7 @@ authRouter.post('/register', attemptLimiter, async (req: Request, res: Response)
         );
         res.status(201).json({ token: issueToken(user!), user });
     } catch (error) {
-        if ((error as { code?: string }).code === 'SQLITE_CONSTRAINT') {
+        if ((error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') {
             res.status(409).json({ error: 'Username already taken' });
             return;
         }

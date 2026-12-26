@@ -76,7 +76,7 @@ npm test -- --watch=false
 npm run build
 ```
 
-Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. Migration regression tests create their own in-memory database and verify both successful migration and preservation of orphaned legacy data. `db-adapter.test.ts` covers scalar and array parameter binding and rejects unsupported parameter values. On 26 December 2026, CI passed 42 backend tests across 8 files and the frontend suite; both backend and frontend builds succeeded. The GitHub Actions workflow runs backend tests/build and frontend tests/build on pushes to `master`, `main`, `upgrade` and `portfolio/**`, and on pull requests targeting `master`, `main` or `upgrade`.
+Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. Migration regression tests create their own in-memory database and verify both successful migration and preservation of orphaned legacy data. `db-adapter.test.ts` covers scalar and array parameter binding and rejects unsupported parameter values. On 26 December 2026, CI passed 42 backend tests across 8 files and the frontend suite; both backend and frontend builds succeeded. The GitHub Actions workflow uses the committed lockfiles with `npm ci` and runs backend tests/build and frontend tests/build on pushes to `master`, `main`, `upgrade` and `portfolio/**`, and on pull requests targeting `master`, `main` or `upgrade`.
 
 ## Project structure
 
