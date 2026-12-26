@@ -22,7 +22,7 @@ npm ci
 cd ..
 ```
 
-Start the backend with `npm run dev` (default `<scrubbed-url-domain>). In a separate terminal run `cd frontend && npm run dev` (default `<scrubbed-url-domain>). The frontend development server proxies `/api` requests to the backend.
+Start the backend with `npm run dev` (default `http://localhost:2000`). In a separate terminal run `cd frontend && npm run dev` (default `http://localhost:4200`). The frontend development server proxies `/api` requests to the backend.
 
 ## Configuration
 
@@ -33,9 +33,11 @@ Start the backend with `npm run dev` (default `<scrubbed-url-domain>). In a sepa
 | `JWT_SECRET` | Random development-only secret | Required in production; configured secret must be at least **32 bytes**. Generate a cryptographically random value and do not commit it. |
 | `JWT_TTL_SECONDS` | `28800` | Token lifetime, capped at 24 hours |
 | `ALLOW_REGISTRATION` | enabled | Set to `false` to disable registration |
-| `AUTH_RATE_LIMIT` | `30` | Attempts per IP per 15 minutes |
+| `AUTH_RATE_LIMIT` | `30` | Login and registration attempts per IP per 15 minutes; valid range is 1–1000 |
 
-Never commit real secrets or the local database. The SQLite connection enables foreign keys. An old `animals` table, if present, is migrated to `pets` in a transaction and removed.
+Invalid JWT and rate-limit configuration fails during application initialization instead of silently disabling authentication controls.
+
+Never commit real secrets or the local database. The SQLite connection enables foreign keys. An old `animals` table, if present, is migrated to `pets` in a transaction. The migration checks that every legacy animal has an existing person owner; if it finds orphaned rows, startup fails and the original `animals` table is retained for repair rather than silently dropping data.
 
 ## API
 
@@ -54,19 +56,26 @@ Reading is public; write requests and `/api/auth/me` require `Authorization: Bea
 | GET, PUT, DELETE | `/api/pets/:id` | Read, update or delete a pet |
 | GET | `/api/health` | Health check |
 
-List endpoints support relevant filters such as `q`, `minAge`, `maxAge`, `hasPet`, `species` and `ownerId`, plus `sort`, `order`, `page` and `pageSize`. Pagination uses `X-Total-Count`, `X-Page` and `X-Page-Size` headers; without pagination parameters the endpoints return all matching records.
+List endpoints support relevant filters such as `q`, `minAge`, `maxAge`, `hasPet`, `species` and `ownerId`, plus `sort`, `order`, `page` and `pageSize`. Pagination uses `X-Total-Count`, `X-Page` and `X-Page-Size` headers; without pagination parameters the endpoints return all matching records. Person ages must be non-negative safe integers; pet ages must be integers from 0 to 100.
 
 ## Testing and builds
+
+Run the backend tests and TypeScript build from the repository root:
 
 ```bash
 npm test
 npm run build
+```
+
+Run the Angular tests and production build:
+
+```bash
 cd frontend
 npm test -- --watch=false
 npm run build
 ```
 
-Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. These commands should be rerun after any change; passing tests from earlier commits do not verify subsequent changes.
+Backend tests configure an in-memory SQLite database through `src/tests/setup.ts`. Migration regression tests create their own in-memory database and verify both successful migration and preservation of orphaned legacy data. The GitHub Actions workflow runs backend tests/build and frontend tests/build on pushes to `master`, `main`, `upgrade` and `portfolio/**`, and on pull requests targeting `master`, `main` or `upgrade`.
 
 ## Project structure
 
@@ -84,8 +93,8 @@ Backend tests configure an in-memory SQLite database through `src/tests/setup.ts
 - The legacy person `pet` text field is retained for compatibility; structured pets are stored separately.
 - Any authenticated user can modify any record; there is no ownership-based authorization or roles.
 - Tokens are stored in browser `localStorage`, with no refresh-token or revocation mechanism. Protect the application against XSS and use HTTPS for real credentials.
-- Rate limiting is in-memory and per process, not a distributed control.
+- Rate limiting is in-memory and per process, not a distributed control. When deployed behind a reverse proxy, configure Express proxy trust deliberately so client IPs are interpreted correctly.
 - The frontend does not provide a bulk-delete button, although the authenticated API supports bulk deletion.
-- A previously reported transitive `tar` dependency security advisory remains to be assessed and resolved using a compatible upstream dependency update; no remediation is claimed here.
+- **Unresolved dependency risk:** the backend lockfile resolves `tar@7.5.24` through `sqlite3@6.0.1`. Current 2026 advisories affect this version, with several fixes available only in the `tar@8` line. The transitive dependency ranges still constrain this project to `tar@7`; no major-version override is applied without compatibility testing. See [GHSA-7c32-79xj-j3jp](https://github.com/advisories/GHSA-7c32-79xj-j3jp) and the [upstream node-gyp upgrade discussion](https://github.com/nodejs/node-gyp/issues/3395).
 
 This is an academic/portfolio learning project, not a production-ready identity or multi-user authorization system.

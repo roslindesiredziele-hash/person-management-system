@@ -32,16 +32,29 @@ describe('query helpers', () => {
 });
 
 describe('validation', () => {
-    it('preserves person validation rules', () => {
+    it('preserves person validation rules and normalizes accepted text', () => {
         expect(parsePersonInput({ name: ' ', surname: 'x', age: 1 })).toEqual({ ok: false, error: 'wrong name' });
         expect(parsePersonInput({ name: 'a', surname: '', age: 1 })).toEqual({ ok: false, error: 'wrong surname' });
         expect(parsePersonInput({ name: 'a', surname: 'b', age: -1 })).toEqual({ ok: false, error: 'wrong age' });
+        expect(parsePersonInput({ name: 'a', surname: 'b', age: 1.5 })).toEqual({ ok: false, error: 'wrong age' });
+        expect(parsePersonInput({ name: 'a', surname: 'b', age: Number.MAX_SAFE_INTEGER + 1 })).toEqual({ ok: false, error: 'wrong age' });
         expect(parsePersonInput({ name: 'a', surname: 'b', age: 1, pet: '   ' })).toEqual({ ok: false, error: 'wrong pet' });
+        expect(parsePersonInput({ name: 'a', surname: 'b', age: 1, pet: false })).toEqual({ ok: false, error: 'wrong pet' });
+        expect(parsePersonInput({ name: ' Ada ', surname: ' Lovelace ', age: 36, pet: ' cat ' })).toEqual({
+            ok: true,
+            value: { name: 'Ada', surname: 'Lovelace', age: 36, pet: 'cat' }
+        });
         expect(parsePersonInput({ name: 'a', surname: 'b', age: 1 })).toEqual({ ok: true, value: { name: 'a', surname: 'b', age: 1, pet: null } });
     });
-    it('validates pets and credentials', () => {
+
+    it('validates pets, normalizes their text and validates credentials', () => {
+        expect(parsePetInput({ name: ' Rex ', species: ' dog ', breed: ' Labrador ', ownerId: 1 })).toEqual({
+            ok: true,
+            value: { name: 'Rex', species: 'dog', breed: 'Labrador', age: null, ownerId: 1 }
+        });
         expect(parsePetInput({ name: 'Rex', species: 'dog', ownerId: 1 }).ok).toBe(true);
         expect(parsePetInput({ name: 'Rex', species: 'dog', ownerId: 0 })).toEqual({ ok: false, error: 'wrong ownerId' });
+        expect(parsePetInput({ name: 'Rex', species: 'dog', ownerId: Number.MAX_SAFE_INTEGER + 1 })).toEqual({ ok: false, error: 'wrong ownerId' });
         expect(parsePetInput({ name: 'Rex', species: 'dog', ownerId: 1, age: 1.5 })).toEqual({ ok: false, error: 'wrong age' });
         expect(parseCredentials({ username: 'ab', password: 'long-enough-1' }).ok).toBe(false);
         expect(parseCredentials({ username: 'valid.name', password: 'long-enough-1' }).ok).toBe(true);

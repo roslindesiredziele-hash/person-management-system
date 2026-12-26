@@ -24,6 +24,15 @@ describe('PersonForm', () => {
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
   });
 
+  it('rejects ages outside the safe integer range', () => {
+    const age = fixture.nativeElement.querySelector('#ag') as HTMLInputElement;
+    age.value = '9007199254740992';
+    age.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('submits valid trimmed values and resets the form after success', () => {
     const name = fixture.nativeElement.querySelector('#im') as HTMLInputElement;
     const surname = fixture.nativeElement.querySelector('#naz') as HTMLInputElement;

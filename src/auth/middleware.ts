@@ -9,8 +9,9 @@ export interface AuthUser {
 
 /** Rejects the request with 401 unless it carries a valid Bearer token. */
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
-    const [scheme, token] = (req.headers.authorization ?? "").split(" ");
-    const claims = scheme === "Bearer" && token ? verifyToken(token, getJwtSecret()) : null;
+    const authorization = req.headers.authorization?.trim() ?? "";
+    const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
+    const claims = match ? verifyToken(match[1], getJwtSecret()) : null;
 
     if (!claims) {
         res.status(401).json({ error: "Authentication required" });

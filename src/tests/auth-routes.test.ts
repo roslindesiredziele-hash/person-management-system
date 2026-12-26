@@ -47,4 +47,22 @@ describe('authentication', () => {
     it('protects /me', async () => {
         expect((await request(app).get('/api/auth/me')).status).toBe(401);
     });
+
+    it('rejects malformed Bearer headers but accepts case-insensitive schemes', async () => {
+        const registration = await request(app)
+            .post('/api/auth/register')
+            .send({ username: 'header_user', password: 'valid-password-1' });
+        expect(registration.status).toBe(201);
+
+        const token = registration.body.token as string;
+        const malformed = await request(app)
+            .get('/api/auth/me')
+            .set('Authorization', `Bearer ${token} extra`);
+        expect(malformed.status).toBe(401);
+
+        const valid = await request(app)
+            .get('/api/auth/me')
+            .set('Authorization', `bearer ${token}`);
+        expect(valid.status).toBe(200);
+    });
 });

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
 const KEY_LENGTH = 64;
+const MAX_TOKEN_TTL_SECONDS = 24 * 60 * 60;
 
 function scryptAsync(password: string, salt: Buffer): Promise<Buffer> {
     return new Promise((resolve, reject) => {
@@ -88,14 +89,32 @@ export function verifyToken(token: string, secret: string, now = Date.now()): To
         if (headerJson.alg !== "HS256") {
             return null;
         }
+
         const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<TokenPayload>;
-        if (typeof claims.exp !== "number" || claims.exp * 1000 <= now) {
+        const nowSeconds = Math.floor(now / 1000);
+
+        if (
+            !Number.isSafeInteger(claims.sub) ||
+            (claims.sub as number) <= 0 ||
+            typeof claims.username !== "string" ||
+            claims.username.trim() === "" ||
+            !Number.isSafeInteger(claims.iat) ||
+            (claims.iat as number) < 0 ||
+            (claims.iat as number) > nowSeconds ||
+            !Number.isSafeInteger(claims.exp) ||
+            (claims.exp as number) <= nowSeconds ||
+            (claims.exp as number) <= (claims.iat as number) ||
+            (claims.exp as number) - (claims.iat as number) > MAX_TOKEN_TTL_SECONDS
+        ) {
             return null;
         }
-        if (typeof claims.sub !== "number" || typeof claims.username !== "string" || typeof claims.iat !== "number") {
-            return null;
-        }
-        return { sub: claims.sub, username: claims.username, iat: claims.iat, exp: claims.exp };
+
+        return {
+            sub: claims.sub as number,
+            username: claims.username,
+            iat: claims.iat as number,
+            exp: claims.exp as number
+        };
     } catch {
         return null;
     }

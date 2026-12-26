@@ -2,9 +2,9 @@ name: Full-stack CI
 
 on:
   push:
-    branches: [master, main, "portfolio/**"]
+    branches: [master, main, upgrade, "portfolio/**"]
   pull_request:
-    branches: [master, main]
+    branches: [master, main, upgrade]
 
 jobs:
   backend:

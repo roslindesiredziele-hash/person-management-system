@@ -48,3 +48,28 @@ export function getTokenTtlSeconds(): number {
 
     return ttl;
 }
+
+const DEFAULT_RATE_LIMIT = 30;
+const MAX_RATE_LIMIT = 1000;
+
+export function getAuthRateLimit(): number {
+    const configured = process.env.AUTH_RATE_LIMIT;
+
+    if (configured === undefined) {
+        return DEFAULT_RATE_LIMIT;
+    }
+
+    const limit = Number(configured);
+
+    if (
+        !Number.isSafeInteger(limit) ||
+        limit < 1 ||
+        limit > MAX_RATE_LIMIT
+    ) {
+        throw new Error(
+            "AUTH_RATE_LIMIT must be an integer between 1 and 1000"
+        );
+    }
+
+    return limit;
+}

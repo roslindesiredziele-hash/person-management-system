@@ -1,7 +1,15 @@
+import { createHmac } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../auth/crypto.ts';
 
 const SECRET = 'unit-test-secret-1234';
+
+function signPayload(payload: unknown): string {
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const signature = createHmac('sha256', SECRET).update(`${header}.${body}`).digest('base64url');
+    return `${header}.${body}.${signature}`;
+}
 
 describe('password hashing', () => {
     it('verifies the right password and rejects others', async () => {
@@ -35,5 +43,25 @@ describe('tokens', () => {
 
         expect(verifyToken(token, SECRET, 1_000_000 + 61_000)).toBeNull();
         expect(verifyToken('garbage', SECRET)).toBeNull();
+    });
+
+    it('rejects signed tokens with invalid identity or time claims', () => {
+        const valid = { sub: 7, username: 'ada', iat: 999, exp: 1059 };
+        const invalidClaims = [
+            { ...valid, sub: 0 },
+            { ...valid, sub: -1 },
+            { ...valid, sub: 1.5 },
+            { ...valid, sub: Number.MAX_SAFE_INTEGER + 1 },
+            { ...valid, username: '   ' },
+            { ...valid, iat: 1001 },
+            { ...valid, iat: 999.5 },
+            { ...valid, exp: 1059.5 },
+            { ...valid, exp: 999 },
+            { ...valid, exp: 100000 },
+        ];
+
+        for (const claims of invalidClaims) {
+            expect(verifyToken(signPayload(claims), SECRET, 1_000_000)).toBeNull();
+        }
     });
 });

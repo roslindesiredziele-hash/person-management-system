@@ -3,7 +3,9 @@ import type { Parsed } from "./query.ts";
 type Body = Record<string, unknown>;
 
 function asBody(value: unknown): Body {
-    return typeof value === "object" && value !== null ? (value as Body) : {};
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+        ? (value as Body)
+        : {};
 }
 
 function isNonBlankString(value: unknown): value is string {
@@ -26,14 +28,26 @@ export function parsePersonInput(raw: unknown): Parsed<PersonInput> {
     if (!isNonBlankString(surname)) {
         return { ok: false, error: "wrong surname" };
     }
-    if (typeof age !== "number" || !Number.isFinite(age) || age < 0) {
+    if (typeof age !== "number" || !Number.isSafeInteger(age) || age < 0) {
         return { ok: false, error: "wrong age" };
     }
-    if (pet && !isNonBlankString(pet)) {
+    if (
+        pet !== undefined &&
+        pet !== null &&
+        (typeof pet !== "string" || (pet !== "" && !pet.trim()))
+    ) {
         return { ok: false, error: "wrong pet" };
     }
 
-    return { ok: true, value: { name, surname, age, pet: typeof pet === "string" && pet !== "" ? pet : null } };
+    return {
+        ok: true,
+        value: {
+            name: name.trim(),
+            surname: surname.trim(),
+            age,
+            pet: typeof pet === "string" && pet !== "" ? pet.trim() : null
+        }
+    };
 }
 
 export interface PetInput {
@@ -56,19 +70,19 @@ export function parsePetInput(raw: unknown): Parsed<PetInput> {
     if (breed !== undefined && breed !== null && breed !== "" && !isNonBlankString(breed)) {
         return { ok: false, error: "wrong breed" };
     }
-    if (age !== undefined && age !== null && (typeof age !== "number" || !Number.isInteger(age) || age < 0 || age > 100)) {
+    if (age !== undefined && age !== null && (typeof age !== "number" || !Number.isSafeInteger(age) || age < 0 || age > 100)) {
         return { ok: false, error: "wrong age" };
     }
-    if (typeof ownerId !== "number" || !Number.isInteger(ownerId) || ownerId <= 0) {
+    if (typeof ownerId !== "number" || !Number.isSafeInteger(ownerId) || ownerId <= 0) {
         return { ok: false, error: "wrong ownerId" };
     }
 
     return {
         ok: true,
         value: {
-            name,
-            species,
-            breed: typeof breed === "string" && breed !== "" ? breed : null,
+            name: name.trim(),
+            species: species.trim(),
+            breed: typeof breed === "string" && breed !== "" ? breed.trim() : null,
             age: typeof age === "number" ? age : null,
             ownerId,
         },

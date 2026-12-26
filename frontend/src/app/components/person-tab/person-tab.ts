@@ -100,7 +100,7 @@ export class PersonTab {
   protected saveEdit(): void {
     if (!this.editDraft || this.editingId === null) return;
     const draft = this.editDraft;
-    if (!draft.name.trim() || !draft.surname.trim() || !Number.isInteger(draft.age) || draft.age < 0) {
+    if (!draft.name.trim() || !draft.surname.trim() || !Number.isSafeInteger(draft.age) || draft.age < 0) {
       this.errorMessage = 'Name and surname are required; age must be a non-negative integer.';
       return;
     }

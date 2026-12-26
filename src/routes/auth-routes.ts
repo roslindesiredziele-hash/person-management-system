@@ -2,7 +2,7 @@ import { Router } from "express";
 import type { Request, Response } from "express";
 import { db } from "../db.ts";
 import { hashPassword, signToken, verifyPassword } from "../auth/crypto.ts";
-import { getJwtSecret, getTokenTtlSeconds } from "../auth/config.ts";
+import { getAuthRateLimit, getJwtSecret, getTokenTtlSeconds } from "../auth/config.ts";
 import { requireAuth } from "../auth/middleware.ts";
 import { rateLimit } from "../auth/rate-limit.ts";
 import { parseCredentials } from "../validation.ts";
@@ -15,13 +15,16 @@ interface UserRow {
     password_hash: string;
 }
 
-const attemptLimiter = rateLimit(Number(process.env.AUTH_RATE_LIMIT ?? 30), 15 * 60 * 1000);
+// Resolve and validate security configuration during application startup.
+const JWT_SECRET = getJwtSecret();
+const TOKEN_TTL_SECONDS = getTokenTtlSeconds();
+const attemptLimiter = rateLimit(getAuthRateLimit(), 15 * 60 * 1000);
 
 // Used to spend the same time on unknown usernames as on wrong passwords.
 const dummyHash = await hashPassword("not-a-real-password");
 
 function issueToken(user: { id: number; username: string }): string {
-    return signToken({ sub: user.id, username: user.username }, getJwtSecret(), getTokenTtlSeconds());
+    return signToken({ sub: user.id, username: user.username }, JWT_SECRET, TOKEN_TTL_SECONDS);
 }
 
 authRouter.post('/register', attemptLimiter, async (req: Request, res: Response) => {

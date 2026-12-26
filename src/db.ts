@@ -42,19 +42,45 @@ await db.exec(`
 
 await db.exec('CREATE INDEX IF NOT EXISTS idx_pets_owner ON pets(owner_id)');
 
-// Earlier versions created an unused `animals` table. Move any rows into `pets`, then drop it.
-const legacyAnimals = await db.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'animals'");
-if (legacyAnimals) {
-    await db.exec('BEGIN TRANSACTION');
+/**
+ * Migrates the legacy animals table without silently discarding rows whose
+ * owner no longer exists. On invalid legacy data the transaction is rolled
+ * back and the original table is retained for manual repair.
+ */
+export async function migrateLegacyAnimals(database: typeof db = db): Promise<void> {
+    const legacyAnimals = await database.get(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'animals'"
+    );
+
+    if (!legacyAnimals) {
+        return;
+    }
+
+    await database.exec('BEGIN IMMEDIATE');
     try {
-        await db.exec(`
-            INSERT INTO pets (name, species, breed, owner_id)
-            SELECT name, species, breed, ownerId FROM animals WHERE ownerId IN (SELECT id FROM people)
+        const orphaned = await database.get<{ count: number }>(`
+            SELECT COUNT(*) AS count
+            FROM animals AS a
+            LEFT JOIN people AS p ON p.id = a.ownerId
+            WHERE p.id IS NULL
         `);
-        await db.exec('DROP TABLE animals');
-        await db.exec('COMMIT');
+
+        if ((orphaned?.count ?? 0) > 0) {
+            throw new Error(
+                `Cannot migrate legacy animals: ${orphaned!.count} row(s) reference a missing person. The animals table was left intact.`
+            );
+        }
+
+        await database.exec(`
+            INSERT INTO pets (name, species, breed, owner_id)
+            SELECT name, species, breed, ownerId FROM animals
+        `);
+        await database.exec('DROP TABLE animals');
+        await database.exec('COMMIT');
     } catch (error) {
-        await db.exec('ROLLBACK');
+        await database.exec('ROLLBACK');
         throw error;
     }
 }
+
+await migrateLegacyAnimals();

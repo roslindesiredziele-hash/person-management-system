@@ -145,6 +145,22 @@ describe('PersonTab', () => {
     expect(fixture.nativeElement.textContent).toContain('age must be a non-negative integer');
   });
 
+  it('rejects unsafe integer ages without sending an API request', () => {
+    findButton(fixture, 'Edit').click();
+    fixture.detectChanges();
+
+    const age = fixture.nativeElement.querySelector('[aria-label="Edit age"]') as HTMLInputElement;
+    age.value = '9007199254740992';
+    age.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    findButton(fixture, 'Save').click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('age must be a non-negative integer');
+    httpTesting.expectNone('api/persons/1');
+  });
+
   it('deletes a person and refreshes the list', () => {
     const deleteButton = fixture.nativeElement.querySelector('[aria-label="Delete Ada Lovelace"]') as HTMLButtonElement;
     deleteButton.click();
