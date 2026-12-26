@@ -1,6 +1,6 @@
 # Person Management System — Angular frontend
 
-This Angular application is the frontend for the Express and SQLite API in the repository root. See the [root README](../README.md) for the complete architecture, API, configuration, and setup instructions.
+This Angular application is the frontend for the Express and better-sqlite3 API in the repository root. See the [root README](../README.md) for the complete architecture, API, configuration, and setup instructions.
 
 ## Requirements
 
