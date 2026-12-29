@@ -173,6 +173,10 @@ describe('record ownership and audit', () => {
             .set(secondAuth).send({ newOwnerId: target!.id });
         expect(denied.status).toBe(403);
 
+        const adminMe = await request(app).get('/api/auth/me').set(adminAuth);
+        expect(adminMe.body.role).toBe('admin');
+        expect(adminMe.body.mfaEnabled).toBe(true);
+
         const auditDenied = await request(app).get('/api/auth/audit').set(secondAuth);
         expect(auditDenied.status).toBe(403);
         const auditAllowed = await request(app).get('/api/auth/audit').set(adminAuth);
