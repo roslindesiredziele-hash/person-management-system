@@ -7,7 +7,7 @@ import { petRouter } from "./routes/pet-routes.ts";
 import { securityHeaders } from "./security/headers.ts";
 
 const app: Express = express();
-const port: number = Number(process.env.PORT ?? 2000);
+const port: number = Number(process.env.PORT ?? 2001);
 
 app.disable('x-powered-by');
 app.use(securityHeaders);
