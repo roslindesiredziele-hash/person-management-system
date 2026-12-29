@@ -17,11 +17,14 @@ export class Login {
   protected readonly mode = signal<'login' | 'register'>('login');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly mfaChallenge = signal<string | null>(null);
+  protected mfaCode = '';
 
   protected username = '';
   protected password = '';
 
   protected setMode(mode: 'login' | 'register'): void {
+    this.mfaChallenge.set(null);
     this.mode.set(mode);
     this.error.set('');
   }
@@ -41,14 +44,39 @@ export class Login {
       : this.auth.register(username, this.password);
 
     request.subscribe({
-      next: () => {
+      next: (response) => {
         this.busy.set(false);
+        if (response.mfaRequired && response.challengeId) {
+          this.mfaChallenge.set(response.challengeId);
+          this.password = '';
+          return;
+        }
         void this.router.navigate(['/people']);
       },
       error: (failure: HttpErrorResponse) => {
         this.busy.set(false);
         this.error.set(failure.error?.error ?? 'Unable to reach the server. Please try again.');
       },
+    });
+  }
+
+  protected verifyMfa(): void {
+    const challenge = this.mfaChallenge();
+    if (!challenge || !/^(?:[0-9]{6}|[a-fA-F0-9]{16})$/.test(this.mfaCode)) {
+      this.error.set('Enter a six-digit authenticator code or a 16-character recovery code.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    this.auth.verifyMfa(challenge, this.mfaCode).subscribe({
+      next: () => {
+        this.busy.set(false);
+        void this.router.navigate(['/people']);
+      },
+      error: (failure: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.error.set(failure.error?.error ?? 'The verification code was rejected.');
+      }
     });
   }
 }

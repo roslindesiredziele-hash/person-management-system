@@ -11,7 +11,7 @@ import { AuthService } from '../services/auth-service';
     <div class="page-head">
       <div>
         <h1>People</h1>
-        <p>Browse, search and filter people. Sign in to add, edit or delete.</p>
+        <p>Your people records are private to your account. Administrators can manage all records.</p>
       </div>
     </div>
 

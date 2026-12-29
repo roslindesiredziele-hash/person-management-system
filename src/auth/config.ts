@@ -73,3 +73,16 @@ export function getAuthRateLimit(): number {
 
     return limit;
 }
+
+/**
+ * Production registration is deliberately opt-in. Non-production environments keep
+ * registration enabled by default to preserve the local development workflow.
+ */
+export function isRegistrationEnabled(
+    nodeEnv = process.env.NODE_ENV,
+    configured = process.env.ALLOW_REGISTRATION
+): boolean {
+    return nodeEnv === "production"
+        ? configured === "true"
+        : configured !== "false";
+}

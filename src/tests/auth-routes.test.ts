@@ -1,14 +1,55 @@
 import request from 'supertest';
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { createHmac } from 'node:crypto';
 import app from '../server.ts';
 
+function getSetCookies(res: { headers: { 'set-cookie'?: string | string[] } }): string[] {
+    const raw = res.headers['set-cookie'];
+    return raw ? (Array.isArray(raw) ? raw : [raw]) : [];
+}
+
+function session(res: { headers: { 'set-cookie'?: string | string[] } }) {
+    const setCookies = getSetCookies(res);
+    const cookies = setCookies.map((value) => value.split(';', 1)[0]);
+    const csrf = cookies.find((value) => value.startsWith('pms_csrf='))!.slice('pms_csrf='.length);
+    return { Cookie: cookies.join('; '), 'X-CSRF-Token': decodeURIComponent(csrf) };
+}
+
+function base32Decode(secret: string): Buffer {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    let bits = 0, value = 0;
+    const output: number[] = [];
+    for (const char of secret) {
+        value = (value << 5) | alphabet.indexOf(char);
+        bits += 5;
+        if (bits >= 8) { output.push((value >>> (bits - 8)) & 255); bits -= 8; }
+    }
+    return Buffer.from(output);
+}
+
+function currentTotp(secret: string): string {
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+    const digest = createHmac('sha1', base32Decode(secret)).update(counter).digest();
+    const offset = digest[digest.length - 1] & 15;
+    const binary = ((digest[offset] & 127) << 24) | ((digest[offset + 1] & 255) << 16) |
+        ((digest[offset + 2] & 255) << 8) | (digest[offset + 3] & 255);
+    return String(binary % 1_000_000).padStart(6, '0');
+}
+
 describe('authentication', () => {
-    it('registers a user and returns a token that /me accepts', async () => {
+    afterEach(() => vi.unstubAllEnvs());
+    it('registers a user and sets an HttpOnly session cookie accepted by /me', async () => {
         const res = await request(app).post('/api/auth/register').send({ username: 'ada_l', password: 'analytical-engine' });
         expect(res.status).toBe(201);
         expect(res.body.user.username).toBe('ada_l');
+        expect(res.body.token).toBeUndefined();
 
-        const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${res.body.token}`);
+        const cookies = getSetCookies(res);
+        expect(cookies.some((value) => value.startsWith('pms_session=') && /HttpOnly/i.test(value))).toBe(true);
+        expect(cookies.some((value) => value.startsWith('pms_csrf='))).toBe(true);
+
+        const me = await request(app).get('/api/auth/me').set(session(res));
         expect(me.status).toBe(200);
         expect(me.body.username).toBe('ada_l');
     });
@@ -28,16 +69,16 @@ describe('authentication', () => {
             request(app).post('/api/auth/register').send(payload),
             request(app).post('/api/auth/register').send(payload),
         ]);
-
         expect([first.status, second.status].sort((a, b) => a - b)).toEqual([201, 409]);
     });
 
     it('logs in with the right password only', async () => {
         await request(app).post('/api/auth/register').send({ username: 'login_user', password: 'right-password-1' });
-
         const ok = await request(app).post('/api/auth/login').send({ username: 'login_user', password: 'right-password-1' });
         expect(ok.status).toBe(200);
-        expect(typeof ok.body.token).toBe('string');
+        expect(ok.body.user.username).toBe('login_user');
+        expect(ok.body.token).toBeUndefined();
+        expect(getSetCookies(ok).some((value) => value.startsWith('pms_session='))).toBe(true);
 
         const wrong = await request(app).post('/api/auth/login').send({ username: 'login_user', password: 'wrong-password-1' });
         expect(wrong.status).toBe(401);
@@ -54,25 +95,65 @@ describe('authentication', () => {
         expect(row?.password_hash.includes('plain-text-secret')).toBe(false);
     });
 
-    it('protects /me', async () => {
+
+    it('requires TOTP after password login once MFA is enabled', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const auth = await authHeader('mfa_user');
+
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
+        expect(setup.status).toBe(200);
+        const secret = setup.body.secret as string;
+        const enabled = await request(app).post('/api/auth/mfa/enable').set(auth).send({ code: currentTotp(secret) });
+        expect(enabled.status).toBe(200);
+        expect(enabled.body.recoveryCodes).toHaveLength(8);
+
+        const login = await request(app).post('/api/auth/login')
+            .send({ username: 'mfa_user', password: 'correct horse battery' });
+        expect(login.status).toBe(202);
+        expect(login.body.mfaRequired).toBe(true);
+        expect(getSetCookies(login)).toHaveLength(0);
+
+        const verified = await request(app).post('/api/auth/mfa/verify')
+            .send({ challengeId: login.body.challengeId, code: currentTotp(secret) });
+        expect(verified.status).toBe(200);
+        expect(verified.body.user.username).toBe('mfa_user');
+        expect(getSetCookies(verified).some((value) => value.startsWith('pms_session='))).toBe(true);
+    });
+
+    it('rejects explicit cross-origin login and registration attempts', async () => {
+        const registration = await request(app).post('/api/auth/register')
+            .set('Origin', 'https://attacker.example')
+            .send({ username: 'cross_site', password: 'a-strong-password-123' });
+        expect(registration.status).toBe(403);
+
+        const login = await request(app).post('/api/auth/login')
+            .set('Origin', 'https://attacker.example')
+            .send({ username: 'tester', password: 'correct horse battery' });
+        expect(login.status).toBe(403);
+    });
+
+    it('applies restrictive security headers to API responses', async () => {
+        const response = await request(app).get('/api/health');
+        expect(response.status).toBe(200);
+        expect(response.headers['x-content-type-options']).toBe('nosniff');
+        expect(response.headers['x-frame-options']).toBe('DENY');
+        expect(response.headers['content-security-policy']).toContain("default-src 'none'");
+        expect(response.headers['cache-control']).toBe('no-store');
+    });
+
+    it('protects /me and rejects a missing session', async () => {
         expect((await request(app).get('/api/auth/me')).status).toBe(401);
     });
 
-    it('rejects malformed Bearer headers but accepts case-insensitive schemes', async () => {
+    it('requires CSRF proof for cookie-authenticated state changes', async () => {
         const registration = await request(app)
             .post('/api/auth/register')
-            .send({ username: 'header_user', password: 'valid-password-1' });
-        expect(registration.status).toBe(201);
+            .send({ username: 'csrf_user', password: 'valid-password-1' });
+        const auth = session(registration);
 
-        const token = registration.body.token as string;
-        const malformed = await request(app)
-            .get('/api/auth/me')
-            .set('Authorization', `Bearer ${token} extra`);
-        expect(malformed.status).toBe(401);
-
-        const valid = await request(app)
-            .get('/api/auth/me')
-            .set('Authorization', `bearer ${token}`);
-        expect(valid.status).toBe(200);
+        expect((await request(app).post('/api/auth/logout').set({ Cookie: auth.Cookie })).status).toBe(403);
+        expect((await request(app).post('/api/auth/logout').set(auth)).status).toBe(204);
+        expect((await request(app).get('/api/auth/me').set({ Cookie: auth.Cookie })).status).toBe(401);
     });
 });

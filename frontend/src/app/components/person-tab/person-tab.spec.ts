@@ -3,6 +3,7 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PersonTab } from './person-tab';
 import { PersonService } from '../../services/person-service';
+import { AuthService } from '../../services/auth-service';
 
 const people = [
   { id: 1, name: 'Ada', surname: 'Lovelace', age: 36, pet: 'cat' },
@@ -24,18 +25,16 @@ function setValue(fixture: ComponentFixture<PersonTab>, selector: string, value:
 }
 
 async function createTab(loggedIn: boolean) {
-  localStorage.clear();
-  if (loggedIn) {
-    localStorage.setItem('pms.token', 'test-token');
-    localStorage.setItem('pms.user', 'tester');
-  }
-
   await TestBed.configureTestingModule({
     imports: [PersonTab],
     providers: [provideHttpClient(), provideHttpClientTesting()],
   }).compileComponents();
 
   const httpTesting = TestBed.inject(HttpTestingController);
+  if (loggedIn) {
+    TestBed.inject(AuthService).login('tester', 'test-password').subscribe();
+    httpTesting.expectOne('api/auth/login').flush({ user: { id: 1, username: 'tester', role: 'user' } });
+  }
   const fixture = TestBed.createComponent(PersonTab);
   fixture.detectChanges();
   httpTesting.expectOne('api/persons').flush(people);
@@ -53,7 +52,6 @@ describe('PersonTab', () => {
 
   afterEach(() => {
     httpTesting.verify();
-    localStorage.clear();
   });
 
   it('renders the people returned by the API', () => {
@@ -209,6 +207,5 @@ describe('PersonTab as a guest', () => {
     expect(fixture.nativeElement.querySelector('[aria-label="Delete Ada Lovelace"]')).toBeNull();
 
     httpTesting.verify();
-    localStorage.clear();
   });
 });

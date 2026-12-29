@@ -10,6 +10,9 @@
     <nav class="nav" aria-label="Main">
       <a routerLink="/people" routerLinkActive="active">People</a>
       <a routerLink="/pets" routerLinkActive="active">Pets</a>
+      @if (auth.isLoggedIn()) {
+        <a routerLink="/security" routerLinkActive="active">Security</a>
+      }
     </nav>
 
     <div class="session">

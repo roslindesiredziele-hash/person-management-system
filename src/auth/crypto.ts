@@ -50,9 +50,11 @@ export async function verifyPassword(password: string, stored: string): Promise<
 export interface TokenClaims {
     sub: number;
     username: string;
+    ver?: number;
 }
 
 export interface TokenPayload extends TokenClaims {
+    ver: number;
     iat: number;
     exp: number;
 }
@@ -65,7 +67,7 @@ function base64url(value: Buffer | string): string {
 export function signToken(claims: TokenClaims, secret: string, ttlSeconds = 3600, now = Date.now()): string {
     const issuedAt = Math.floor(now / 1000);
     const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-    const payload = base64url(JSON.stringify({ ...claims, iat: issuedAt, exp: issuedAt + ttlSeconds }));
+    const payload = base64url(JSON.stringify({ ...claims, ver: claims.ver ?? 0, iat: issuedAt, exp: issuedAt + ttlSeconds }));
     const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
     return `${header}.${payload}.${signature}`;
 }
@@ -98,6 +100,8 @@ export function verifyToken(token: string, secret: string, now = Date.now()): To
             (claims.sub as number) <= 0 ||
             typeof claims.username !== "string" ||
             claims.username.trim() === "" ||
+            !Number.isSafeInteger(claims.ver ?? 0) ||
+            (claims.ver ?? 0) < 0 ||
             !Number.isSafeInteger(claims.iat) ||
             (claims.iat as number) < 0 ||
             (claims.iat as number) > nowSeconds ||
@@ -112,6 +116,7 @@ export function verifyToken(token: string, secret: string, now = Date.now()): To
         return {
             sub: claims.sub as number,
             username: claims.username,
+            ver: (claims.ver ?? 0) as number,
             iat: claims.iat as number,
             exp: claims.exp as number
         };

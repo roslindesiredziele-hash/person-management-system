@@ -14,6 +14,6 @@ export class App {
 
   protected signOut(): void {
     this.auth.logout();
-    void this.router.navigate(['/people']);
+    void this.router.navigate(['/login']);
   }
 }
