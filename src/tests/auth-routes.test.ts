@@ -133,6 +133,14 @@ describe('authentication', () => {
         expect(login.status).toBe(403);
     });
 
+    it('allows the configured local Angular development proxy origin', async () => {
+        const response = await request(app).post('/api/auth/register')
+            .set('Host', 'localhost:2000')
+            .set('Origin', 'http://localhost:4200')
+            .send({ username: 'local_proxy_user', password: 'a-strong-password-123' });
+        expect(response.status).toBe(201);
+    });
+
     it('applies restrictive security headers to API responses', async () => {
         const response = await request(app).get('/api/health');
         expect(response.status).toBe(200);
