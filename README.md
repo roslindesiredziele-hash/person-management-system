@@ -117,6 +117,28 @@ npm run bootstrap-admin
 unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
 ~~~
 
+On Windows PowerShell, use a hidden password prompt and point `DATABASE_PATH` at a test copy first:
+
+~~~powershell
+Copy-Item .\\data\\app.sqlite3 .\\data\\app.security-test.sqlite3
+$env:DATABASE_PATH = (Resolve-Path .\\data\\app.security-test.sqlite3).Path
+$env:BOOTSTRAP_ADMIN_USERNAME = Read-Host "Administrator username"
+$securePassword = Read-Host "Administrator password" -AsSecureString
+$pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+try {
+    $env:BOOTSTRAP_ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+    npm run bootstrap-admin
+}
+finally {
+    $env:BOOTSTRAP_ADMIN_PASSWORD = $null
+    $env:BOOTSTRAP_ADMIN_USERNAME = $null
+    $env:DATABASE_PATH = $null
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+}
+~~~
+
+After checking the test copy, back up the real database and repeat with `DATABASE_PATH` set to the real database file.
+
 The bootstrap is one-time: it refuses to run when an administrator already exists. Remove the bootstrap environment variables immediately after use. Public registration is disabled by default in production; keep it disabled unless there is a deliberate account-provisioning process.
 
 ## API reference
