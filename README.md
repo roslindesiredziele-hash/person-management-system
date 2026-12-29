@@ -120,8 +120,8 @@ unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
 On Windows PowerShell, use a hidden password prompt and point `DATABASE_PATH` at a test copy first:
 
 ~~~powershell
-Copy-Item .\\data\\app.sqlite3 .\\data\\app.security-test.sqlite3
-$env:DATABASE_PATH = (Resolve-Path .\\data\\app.security-test.sqlite3).Path
+Copy-Item .\data\app.sqlite3 .\data\app.security-test.sqlite3
+$env:DATABASE_PATH = (Resolve-Path .\data\app.security-test.sqlite3).Path
 $env:BOOTSTRAP_ADMIN_USERNAME = Read-Host "Administrator username"
 $securePassword = Read-Host "Administrator password" -AsSecureString
 $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
