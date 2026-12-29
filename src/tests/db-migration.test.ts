@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDatabase, migrateLegacyAnimals } from "../db.ts";
+import { createDatabase, migrateLegacyAnimals, migrateSecuritySchema } from "../db.ts";
 
 let migrationDb: ReturnType<typeof createDatabase>;
 
@@ -102,5 +102,36 @@ describe("legacy animals migration", () => {
         );
         expect(pets?.count).toBe(0);
         expect(animals?.count).toBe(2);
+    });
+});
+
+
+describe("security schema migration", () => {
+    it("adds account roles, revocation, ownership, MFA, audit and persistent rate-limit tables idempotently", async () => {
+        await migrationDb.exec(`
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL
+            )
+        `);
+        await migrateSecuritySchema(migrationDb);
+        await migrateSecuritySchema(migrationDb);
+
+        const userColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(users)");
+        const peopleColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(people)");
+        const petColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(pets)");
+        expect(userColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
+            "role", "token_version", "mfa_secret_enc", "mfa_enabled", "mfa_recovery_hashes"
+        ]));
+        expect(peopleColumns.map((column) => column.name)).toContain("created_by");
+        expect(petColumns.map((column) => column.name)).toContain("created_by");
+
+        const tables = await migrationDb.all<{ name: string }[]>(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        );
+        expect(tables.map((table) => table.name)).toEqual(expect.arrayContaining([
+            "audit_log", "rate_limit_buckets", "mfa_login_challenges"
+        ]));
     });
 });

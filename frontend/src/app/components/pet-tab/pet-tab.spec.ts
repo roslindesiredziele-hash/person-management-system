@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PetTab } from './pet-tab';
+import { AuthService } from '../../services/auth-service';
 
 const people = [
   { id: 1, name: 'Ada', surname: 'Lovelace', age: 36 },
@@ -22,18 +23,16 @@ function findButton(fixture: ComponentFixture<PetTab>, label: string): HTMLButto
 }
 
 async function createTab(loggedIn: boolean) {
-  localStorage.clear();
-  if (loggedIn) {
-    localStorage.setItem('pms.token', 'test-token');
-    localStorage.setItem('pms.user', 'tester');
-  }
-
   await TestBed.configureTestingModule({
     imports: [PetTab],
     providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
   }).compileComponents();
 
   const httpTesting = TestBed.inject(HttpTestingController);
+  if (loggedIn) {
+    TestBed.inject(AuthService).login('tester', 'test-password').subscribe();
+    httpTesting.expectOne('api/auth/login').flush({ user: { id: 1, username: 'tester', role: 'user' } });
+  }
   const fixture = TestBed.createComponent(PetTab);
   fixture.detectChanges();
   httpTesting.expectOne('api/pets').flush(pets);
@@ -52,7 +51,6 @@ describe('PetTab', () => {
 
   afterEach(() => {
     httpTesting.verify();
-    localStorage.clear();
   });
 
   it('lists the pets with their owners', () => {
@@ -135,6 +133,5 @@ describe('PetTab as a guest', () => {
     expect(fixture.nativeElement.textContent).toContain('browsing as a guest');
 
     httpTesting.verify();
-    localStorage.clear();
   });
 });

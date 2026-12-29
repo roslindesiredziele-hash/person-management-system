@@ -166,3 +166,85 @@ export async function migrateLegacyAnimals(
 }
 
 await migrateLegacyAnimals();
+
+
+/**
+ * Additive security schema migration. Existing rows deliberately retain NULL
+ * created_by until the one-time administrator bootstrap assigns them.
+ */
+export async function migrateSecuritySchema(
+    database: DatabaseConnection = db
+): Promise<void> {
+    const columns = async (table: string): Promise<Set<string>> => {
+        const rows = await database.all<{ name: string }[]>(`PRAGMA table_info(${table})`);
+        return new Set(rows.map((row) => row.name));
+    };
+
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        const userColumns = await columns("users");
+        if (!userColumns.has("role")) {
+            await database.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'))");
+        }
+        if (!userColumns.has("token_version")) {
+            await database.exec("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0 CHECK (token_version >= 0)");
+            // Invalidate pre-migration bearer tokens issued before token-version checks existed.
+            await database.exec("UPDATE users SET token_version = 1");
+        }
+        if (!userColumns.has("mfa_secret_enc")) {
+            await database.exec("ALTER TABLE users ADD COLUMN mfa_secret_enc TEXT");
+        }
+        if (!userColumns.has("mfa_enabled")) {
+            await database.exec("ALTER TABLE users ADD COLUMN mfa_enabled INTEGER NOT NULL DEFAULT 0 CHECK (mfa_enabled IN (0, 1))");
+        }
+        if (!userColumns.has("mfa_recovery_hashes")) {
+            await database.exec("ALTER TABLE users ADD COLUMN mfa_recovery_hashes TEXT");
+        }
+
+        const peopleColumns = await columns("people");
+        if (!peopleColumns.has("created_by")) {
+            await database.exec("ALTER TABLE people ADD COLUMN created_by INTEGER REFERENCES users(id) ON DELETE RESTRICT");
+        }
+
+        const petColumns = await columns("pets");
+        if (!petColumns.has("created_by")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN created_by INTEGER REFERENCES users(id) ON DELETE RESTRICT");
+        }
+
+        await database.exec(`
+            CREATE INDEX IF NOT EXISTS idx_people_created_by ON people(created_by);
+            CREATE INDEX IF NOT EXISTS idx_pets_created_by ON pets(created_by);
+            CREATE TABLE IF NOT EXISTS audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                action TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER,
+                metadata_json TEXT NOT NULL DEFAULT '{}',
+                ip_address TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);
+            CREATE INDEX IF NOT EXISTS idx_audit_log_actor ON audit_log(actor_user_id, created_at);
+            CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+                bucket_key TEXT PRIMARY KEY,
+                window_start INTEGER NOT NULL,
+                hit_count INTEGER NOT NULL CHECK (hit_count >= 0)
+            );
+            CREATE TABLE IF NOT EXISTS mfa_login_challenges (
+                challenge_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires_at INTEGER NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                consumed_at INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_mfa_challenges_expiry ON mfa_login_challenges(expires_at);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+
+await migrateSecuritySchema();

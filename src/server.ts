@@ -4,12 +4,14 @@ import type { Express, NextFunction, Request, Response } from "express";
 import { authRouter } from "./routes/auth-routes.ts";
 import { personRouterDb } from "./routes/person-routes.ts";
 import { petRouter } from "./routes/pet-routes.ts";
+import { securityHeaders } from "./security/headers.ts";
 
 const app: Express = express();
 const port: number = Number(process.env.PORT ?? 2000);
 
 app.disable('x-powered-by');
-app.use(express.json());
+app.use(securityHeaders);
+app.use(express.json({ limit: "16kb" }));
 
 app.use(morgan("dev"));
 app.use(express.static("./public"));

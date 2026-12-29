@@ -8,10 +8,15 @@ A learning-focused full-stack application for managing people and their pets. Th
 
 ### Backend
 - REST API for people and pets.
-- Public read endpoints; registration, login and authenticated write endpoints.
-- Password hashing with Node.js scrypt.
-- Signed Bearer tokens with configurable expiry.
-- Login and registration rate limiting.
+- Account-scoped people and pet records with per-record ownership.
+- One-time administrator bootstrap and audited administrator ownership transfers.
+- Password hashing with Node.js scrypt and breached-password screening using the Pwned Passwords k-anonymity range API.
+- HttpOnly, SameSite session cookies with double-submit CSRF protection.
+- Token-version revocation on logout and MFA security changes.
+- Optional TOTP multi-factor authentication with hashed one-time recovery codes.
+- Persistent SQLite-backed authentication and MFA rate limiting.
+- Security audit events for authentication and record mutations.
+- Ownership-scoped CSV exports with spreadsheet-formula neutralization.
 - Shared input validation and safe query parsing.
 - Filtering, sorting and pagination for people and pets.
 - SQLite foreign-key enforcement and cascading pet deletion when a person is deleted.
@@ -20,15 +25,16 @@ A learning-focused full-stack application for managing people and their pets. Th
 
 ### Angular frontend
 - Standalone Angular application with People, Pets and Login views.
-- Public browsing of people and pets.
-- Authenticated add, edit and delete controls.
+- Private, authenticated people and pets views.
+- Account-scoped add, edit and delete controls.
 - People search, age filters, pet filters, sorting and pagination.
 - Pet search, species and owner filters, sorting and pagination.
 - Login/registration form and sign-in/sign-out navigation.
-- HTTP interceptor that attaches Bearer tokens and handles unauthorized API responses.
-- Responsive layout with guest-aware controls.
+- HTTP interceptor that sends cookies and CSRF proof for state-changing API requests.
+- MFA challenge step during sign-in.
+- Responsive layout with authenticated-session navigation.
 
-The frontend currently performs list filtering, sorting and pagination locally after loading the public list. The backend independently supports server-side filtering and pagination for API clients.
+The frontend currently performs list filtering, sorting and pagination locally after loading the authenticated user's records. The backend independently supports server-side filtering and pagination for API clients.
 
 ## Requirements
 
@@ -91,33 +97,92 @@ The Angular build is written to frontend/dist/frontend. The backend TypeScript b
 | DATABASE_PATH | ./data/app.sqlite3 | SQLite database file path; tests use an in-memory database |
 | JWT_SECRET | Random per-process development secret | Required in production; configured secrets must contain at least 32 bytes |
 | JWT_TTL_SECONDS | 28800 | Token lifetime in seconds; valid range is 1–86400 |
-| ALLOW_REGISTRATION | Enabled | Set to false to disable new account registration |
+| ALLOW_REGISTRATION | Enabled outside production; disabled by default in production | Set to true to explicitly enable public registration in production |
 | AUTH_RATE_LIMIT | 30 | Maximum login/registration attempts per IP per 15-minute window; valid range is 1–1000 |
+| MFA_ENCRYPTION_KEY | None | Required to enable TOTP; generate a 32-byte hex key with `openssl rand -hex 32` |
+| APP_ORIGIN | Derived from request host | Optional exact frontend origin for same-origin checks when deployed behind a reverse proxy or custom domain |
 
-Generate a cryptographically random secret for deployments and provide it through the environment. Do not commit .env files, secrets or the local database. The development secret is generated randomly at process startup, so development tokens become invalid after a server restart.
+Generate cryptographically random JWT and MFA encryption keys for deployments and provide them through the environment. Do not commit secrets or the local database. The development JWT secret is generated randomly at process startup, so development sessions become invalid after a server restart.
+
+### One-time administrator bootstrap
+
+Run this after installing dependencies and configuring `DATABASE_PATH`. The command promotes an existing account only if the supplied password matches that account, or creates the administrator when the database has no matching user. It assigns all historical people and pets whose `created_by` is NULL to this initial administrator. Pet `owner_id` relationships are preserved.
+
+~~~bash
+# Read the password without echoing it or putting it in shell history.
+read -r -p "Administrator username: " BOOTSTRAP_ADMIN_USERNAME
+read -r -s -p "Administrator password: " BOOTSTRAP_ADMIN_PASSWORD; echo
+export BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
+npm run bootstrap-admin
+unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
+~~~
+
+On Windows PowerShell, use a hidden password prompt and point `DATABASE_PATH` at a test copy first:
+
+~~~powershell
+Copy-Item .\data\app.sqlite3 .\data\app.security-test.sqlite3
+$env:DATABASE_PATH = (Resolve-Path .\data\app.security-test.sqlite3).Path
+$env:BOOTSTRAP_ADMIN_USERNAME = Read-Host "Administrator username"
+$securePassword = Read-Host "Administrator password" -AsSecureString
+$pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+try {
+    $env:BOOTSTRAP_ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+    npm run bootstrap-admin
+}
+finally {
+    $env:BOOTSTRAP_ADMIN_PASSWORD = $null
+    $env:BOOTSTRAP_ADMIN_USERNAME = $null
+    $env:DATABASE_PATH = $null
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+}
+~~~
+
+After checking the test copy, back up the real database and repeat with `DATABASE_PATH` set to the real database file.
+
+The bootstrap is one-time: it refuses to run when an administrator already exists. Remove the bootstrap environment variables immediately after use. Public registration is disabled by default in production; keep it disabled unless there is a deliberate account-provisioning process.
 
 ## API reference
 
-All routes are prefixed with /api. Read operations are public. Write operations and GET /auth/me require an Authorization: Bearer <token> header.
+All routes are prefixed with `/api`. People and pets endpoints require an authenticated session and only expose records owned by the current account, unless the user is an administrator. Browser sessions use an HttpOnly cookie; unsafe cookie-authenticated requests must also send the matching `X-CSRF-Token` header from the readable CSRF cookie. Tokens are not returned to browser JavaScript.
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | GET | /health | Public | Health check |
-| POST | /auth/register | Public, rate-limited | Create an account |
-| POST | /auth/login | Public, rate-limited | Authenticate and receive a token |
-| GET | /auth/me | Authenticated | Return the current token subject |
-| GET | /persons | Public | List people |
-| POST | /persons | Authenticated | Create a person |
-| GET | /persons/:id | Public | Read one person |
-| PUT | /persons/:id | Authenticated | Update a person |
-| DELETE | /persons/:id | Authenticated | Delete one person |
-| GET | /persons/:id/pets | Public | List pets belonging to a person |
-| GET | /pets | Public | List pets |
-| POST | /pets | Authenticated | Create a pet |
-| GET | /pets/species | Public | List distinct species |
-| GET | /pets/:id | Public | Read one pet |
-| PUT | /pets/:id | Authenticated | Update a pet |
-| DELETE | /pets/:id | Authenticated | Delete one pet |
+| POST | /auth/register | Public, rate-limited | Register when enabled; production is opt-in |
+| POST | /auth/login | Public, rate-limited | Authenticate or begin an MFA challenge |
+| POST | /auth/mfa/verify | Public, rate-limited | Complete an MFA login challenge with TOTP or a recovery code |
+| GET | /auth/me | Authenticated | Return the current account |
+| POST | /auth/logout | Authenticated + CSRF | Revoke all current account sessions and clear cookies |
+| POST | /auth/mfa/setup | Authenticated + CSRF | Generate a pending TOTP secret and otpauth URI |
+| POST | /auth/mfa/enable | Authenticated + CSRF | Verify TOTP, enable MFA and return one-time recovery codes |
+| POST | /auth/mfa/disable | Authenticated + CSRF | Disable MFA after TOTP verification |
+| GET | /auth/audit?limit=100 | Administrator | Read recent security audit events (limit 1–200) |
+| GET | /persons | Authenticated | List the caller's people; admins can list all |
+| GET | /persons/export.csv | Authenticated | Export the caller's people as safe CSV |
+| POST | /persons | Authenticated + CSRF | Create a person owned by the caller |
+| GET | /persons/:id | Authenticated | Read an owned person or any person as admin |
+| PUT | /persons/:id | Authenticated + CSRF | Update an owned person or any person as admin |
+| DELETE | /persons/:id | Authenticated + CSRF | Delete an owned person or any person as admin |
+| GET | /persons/:id/pets | Authenticated | List visible pets belonging to a person |
+| PATCH | /persons/:id/ownership | Administrator + CSRF | Explicitly transfer a person's record |
+| GET | /pets | Authenticated | List the caller's pets; admins can list all |
+| GET | /pets/export.csv | Authenticated | Export the caller's pets as safe CSV |
+| GET | /pets/species | Authenticated | List species visible to the caller |
+| POST | /pets | Authenticated + CSRF | Create a pet owned by the caller, linked to a visible person |
+| GET | /pets/:id | Authenticated | Read an owned pet or any pet as admin |
+| PUT | /pets/:id | Authenticated + CSRF | Update an owned pet or any pet as admin |
+| DELETE | /pets/:id | Authenticated + CSRF | Delete an owned pet or any pet as admin |
+| PATCH | /pets/:id/ownership | Administrator + CSRF | Explicitly transfer a pet record |
+
+### Enabling multi-factor authentication
+
+1. Configure `MFA_ENCRYPTION_KEY` with a 32-byte hexadecimal secret before starting the backend.
+2. While signed in, call `POST /api/auth/mfa/setup` with the CSRF header. The response contains a TOTP secret and an `otpauth://` URI that can be entered into an authenticator app.
+3. Confirm the authenticator code with `POST /api/auth/mfa/enable`. The response contains eight recovery codes; store them securely because they are shown only once.
+4. Future password logins return HTTP 202 with an `mfaRequired` flag and short-lived `challengeId`. Complete sign-in with `POST /api/auth/mfa/verify` and either a current six-digit TOTP code or an unused recovery code.
+5. Disable MFA with `POST /api/auth/mfa/disable` after supplying a current TOTP code.
+
+Enabling or disabling MFA increments the account's token version and clears the current session. Sign in again after changing MFA settings. Back up `MFA_ENCRYPTION_KEY`; losing it prevents decryption of enrolled authenticator secrets.
 
 ### Query parameters
 
@@ -142,8 +207,11 @@ Example requests:
 
 ~~~http
 GET /api/persons?q=ada&minAge=18&sort=surname&order=asc
-GET /api/pets?species=dog&ownerId=2&page=1&pageSize=10
-Authorization: Bearer <token>
+Cookie: pms_session=<HttpOnly session cookie>
+
+POST /api/persons
+Cookie: pms_session=<HttpOnly session cookie>
+X-CSRF-Token: <value from pms_csrf cookie>
 ~~~
 
 Example person payload:
@@ -204,12 +272,7 @@ npm run build
 npm audit --audit-level=moderate
 ~~~
 
-Verified locally on 26 December 2026:
-- Backend: 43 tests passed across 8 files; TypeScript build passed.
-- Frontend: 32 tests passed across 8 files; Angular production build passed.
-- GitHub Actions: clean installs, dependency audits, tests and builds are configured for backend and frontend.
-
-These are dated verification results, not a guarantee that every future dependency or environment will behave identically.
+The original application baseline was verified locally on 26 December 2026. Security-hardening changes are being validated incrementally in the dedicated GitHub pull request; do not treat earlier baseline results as validation of the current branch.
 
 ## Repository structure
 
@@ -236,16 +299,21 @@ person-management-system/
 └── README.md
 ~~~
 
-## Security model and known limitations
+## Security model and remaining deployment considerations
 
-This is an academic/portfolio learning project, not a production-ready identity or multi-user authorization system.
+This remains an academic/portfolio application and has not undergone an independent security audit. The current hardening branch implements these controls:
 
-- **Authentication is not record ownership.** Any authenticated user can currently create, update and delete any person or pet record. There are no roles or per-record ownership checks.
-- **Browser token storage.** The Angular application stores the signed token in localStorage. JavaScript running in the page can access it; an XSS vulnerability could expose it. Use HTTPS and do not use real credentials on an untrusted deployment.
-- **No token revocation.** Tokens are stateless and remain cryptographically valid until expiry. Signing out clears the browser copy but does not revoke a token already copied elsewhere. A token for a deleted user also remains valid until expiry.
-- **In-memory rate limiting.** Limits are per process and are reset on restart. Multi-instance deployments need a shared rate-limit store. Configure Express proxy trust carefully when running behind a reverse proxy so client IPs are interpreted correctly.
-- **Synchronous database driver.** better-sqlite3 performs synchronous operations on the Node.js event loop.
-- **No bulk-delete endpoint.** Records are deleted individually.
+- **Record ownership:** people and pets have a separate `created_by` account owner. A pet's `owner_id` remains the relationship to a person and is not overwritten by account ownership. The one-time bootstrap assigns historical unowned rows to the initial administrator. Admin-only transfer endpoints explicitly change account ownership and are audited.
+- **Session security:** the API issues an HttpOnly, SameSite=Strict session cookie and a separate readable CSRF cookie. Angular sends the CSRF value in `X-CSRF-Token` for unsafe requests. The session token is no longer returned to frontend JavaScript or stored in localStorage. Production cookies require HTTPS.
+- **Revocation:** each user has a `token_version`; middleware compares it to the signed session claim. Logout and MFA changes increment the version and invalidate earlier sessions for that account.
+- **Rate limiting:** fixed-window counters persist in SQLite and are shared by application processes using the same database file. This is not a distributed store for horizontally scaled hosts with separate databases. Keep the database on reliable storage and configure proxy trust only for known reverse proxies.
+- **Audit trail:** authentication, MFA and person/pet create, update, delete and transfer events are recorded. Administrators can read recent events. Passwords, session tokens and MFA secrets are not written to audit metadata.
+- **MFA:** TOTP secrets are encrypted with AES-256-GCM using `MFA_ENCRYPTION_KEY`; recovery codes are stored as hashes and are returned only once. Administrator-only operations are blocked until the administrator enables MFA. Back up the encryption key securely. Losing it makes stored TOTP secrets unreadable.
+- **Breached passwords:** registration checks the Pwned Passwords range API using k-anonymity; only the first five SHA-1 characters are sent. Registration fails closed if the screening service is unavailable. This check is not a guarantee that a password is safe.
+- **Exports and browser policy:** CSV exports quote cells and neutralize spreadsheet formula prefixes. Angular's production build enables automatic CSP generation and disables inline critical CSS; Express adds restrictive CSP and security headers. Review the final deployed response headers and browser console after any frontend dependency or hosting change.
+- **Administrator bootstrap:** bootstrap credentials are supplied to a one-time process through environment variables. Do not store them in shell history or deployment manifests; prefer a temporary secret-injection mechanism. Public registration is disabled by default in production.
+- **Synchronous database driver:** better-sqlite3 performs synchronous operations on the Node.js event loop; this is suitable for a small learning application, not high-concurrency workloads.
+- **No bulk-delete endpoint:** records are deleted individually.
 
 ## Dependency maintenance
 

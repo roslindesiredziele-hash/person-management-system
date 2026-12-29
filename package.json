@@ -20,7 +20,8 @@
     "gfd": "tsx ads/genfake-data.ts",
     "dev": "tsx watch src/server.ts",
     "build": "node ./node_modules/typescript/bin/tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "bootstrap-admin": "tsx src/scripts/bootstrap-admin.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

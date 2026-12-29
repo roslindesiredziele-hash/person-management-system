@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAuthRateLimit } from '../auth/config.ts';
+import { getAuthRateLimit, isRegistrationEnabled } from '../auth/config.ts';
 
 describe('authentication rate-limit configuration', () => {
     afterEach(() => {
@@ -20,5 +20,27 @@ describe('authentication rate-limit configuration', () => {
                 'AUTH_RATE_LIMIT must be an integer between 1 and 1000'
             );
         }
+    });
+});
+
+
+describe('public registration policy', () => {
+    it('is disabled by default in production', () => {
+        expect(isRegistrationEnabled('production', undefined)).toBe(false);
+        expect(isRegistrationEnabled('production', 'false')).toBe(false);
+    });
+
+    it('requires an explicit true value in production', () => {
+        expect(isRegistrationEnabled('production', 'true')).toBe(true);
+        expect(isRegistrationEnabled('production', 'TRUE')).toBe(false);
+    });
+
+    it('remains enabled by default outside production', () => {
+        expect(isRegistrationEnabled('development', undefined)).toBe(true);
+        expect(isRegistrationEnabled('test', undefined)).toBe(true);
+    });
+
+    it('can be explicitly disabled outside production', () => {
+        expect(isRegistrationEnabled('development', 'false')).toBe(false);
     });
 });
