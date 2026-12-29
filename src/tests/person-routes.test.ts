@@ -166,7 +166,7 @@ describe('record ownership and audit', () => {
         const secondAuth = await authHeader('transfer_target');
         const created = await addPerson({ name: 'Transfer', surname: 'Me', age: 25 });
         const target = await db.get<{ id: number }>("SELECT id FROM users WHERE username = 'transfer_target'");
-        await db.run("UPDATE users SET role = 'admin', token_version = token_version + 1 WHERE username = 'tester'");
+        await db.run("UPDATE users SET role = 'admin', mfa_enabled = 1, token_version = token_version + 1 WHERE username = 'tester'");
         const adminAuth = await authHeader('tester');
 
         const denied = await request(app).patch(`/api/persons/${created.id}/ownership`)
