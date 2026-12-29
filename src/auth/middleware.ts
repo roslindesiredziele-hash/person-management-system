@@ -63,5 +63,9 @@ export function requireAdmin(_req: Request, res: Response, next: NextFunction): 
         res.status(403).json({ error: "Administrator access required" });
         return;
     }
+    if (res.locals.user?.mfaEnabled !== true) {
+        res.status(403).json({ error: "Administrator MFA must be enabled before using administrative actions" });
+        return;
+    }
     next();
 }
