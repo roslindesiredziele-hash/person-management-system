@@ -100,6 +100,7 @@ The Angular build is written to frontend/dist/frontend. The backend TypeScript b
 | ALLOW_REGISTRATION | Enabled outside production; disabled by default in production | Set to true to explicitly enable public registration in production |
 | AUTH_RATE_LIMIT | 30 | Maximum login/registration attempts per IP per 15-minute window; valid range is 1–1000 |
 | MFA_ENCRYPTION_KEY | None | Required to enable TOTP; generate a 32-byte hex key with `openssl rand -hex 32` |
+| APP_ORIGIN | Derived from request host | Optional exact frontend origin for same-origin checks when deployed behind a reverse proxy or custom domain |
 
 Generate cryptographically random JWT and MFA encryption keys for deployments and provide them through the environment. Do not commit secrets or the local database. The development JWT secret is generated randomly at process startup, so development sessions become invalid after a server restart.
 
