@@ -166,8 +166,9 @@ describe('record ownership and audit', () => {
         const secondAuth = await authHeader('transfer_target');
         const created = await addPerson({ name: 'Transfer', surname: 'Me', age: 25 });
         const target = await db.get<{ id: number }>("SELECT id FROM users WHERE username = 'transfer_target'");
-        await db.run("UPDATE users SET role = 'admin', mfa_enabled = 1, token_version = token_version + 1 WHERE username = 'tester'");
+        await db.run("UPDATE users SET role = 'admin', token_version = token_version + 1 WHERE username = 'tester'");
         const adminAuth = await authHeader('tester');
+        await db.run("UPDATE users SET mfa_enabled = 1 WHERE username = 'tester'");
 
         const denied = await request(app).patch(`/api/persons/${created.id}/ownership`)
             .set(secondAuth).send({ newOwnerId: target!.id });
@@ -194,7 +195,7 @@ describe('record ownership and audit', () => {
 
 
 it('exports visible people and neutralizes spreadsheet formulas', async () => {
-    const exportAuth = await authHeader('tester');
+    const exportAuth = await authHeader('csv_exporter');
     await request(app).post('/api/persons').set(exportAuth).send({
         name: '=HYPERLINK("https://evil.test")', surname: 'Formula', age: 30
     });
