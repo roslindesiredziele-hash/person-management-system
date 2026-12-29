@@ -34,7 +34,24 @@ export function isSameOriginRequest(req: Request): boolean {
     const host = req.get("host");
     if (!host) return false;
     try {
-        return new URL(origin).host.toLowerCase() === host.toLowerCase();
+        const parsedOrigin = new URL(origin);
+        const configuredOrigin = process.env.APP_ORIGIN;
+        if (configuredOrigin) {
+            return parsedOrigin.origin === new URL(configuredOrigin).origin;
+        }
+
+        if (process.env.NODE_ENV !== "production") {
+            const requestHost = new URL(`http://${host}`).hostname.toLowerCase();
+            const localHosts = new Set(["localhost", "127.0.0.1", "::1"]);
+            if (parsedOrigin.hostname.toLowerCase() === requestHost &&
+                localHosts.has(requestHost)) {
+                // Angular's local dev proxy changes Host to localhost:2000 while
+                // the browser Origin remains localhost:4200.
+                return true;
+            }
+        }
+
+        return parsedOrigin.host.toLowerCase() === host.toLowerCase();
     } catch {
         return false;
     }
