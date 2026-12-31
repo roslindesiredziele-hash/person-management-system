@@ -213,8 +213,8 @@ it('exports visible people and neutralizes spreadsheet formulas', async () => {
 });
 
 it('does not cascade-delete a pet owned by another account', async () => {
-    const testAuth = await authHeader('person_delete_owner');
     await authHeader('foreignpetowner');
+    const testAuth = await authHeader('person_delete_owner');
     const foreign = await db.get<{ id: number }>("SELECT id FROM users WHERE username = 'foreignpetowner'");
     const created = await request(app).post('/api/persons').set(testAuth).send({
         name: 'Shared', surname: 'Owner', age: 40
