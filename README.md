@@ -31,6 +31,7 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Pet search, species and owner filters, sorting and pagination.
 - Pet profile pages with birth-date estimates, sex, neuter status, microchip, colour and lifecycle status.
 - Per-pet health/care history and dated weight measurements.
+- Care dashboard with overdue and due-within-90-days views; completing a recurring item creates the next due record exactly once.
 - Login/registration form and sign-in/sign-out navigation.
 - HTTP interceptor that sends cookies and CSRF proof for state-changing API requests.
 - MFA challenge step during sign-in.
@@ -177,6 +178,8 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | PUT | /pets/:id/records/:recordId | Authenticated + CSRF | Update a care record |
 | DELETE | /pets/:id/records/:recordId | Authenticated + CSRF | Delete a care record |
 | GET | /pets/:id/weights | Authenticated | List dated weight entries |
+| GET | /dashboard?days=30 | Authenticated | List overdue and upcoming care dates for the account |
+| POST | /dashboard/records/:recordId/complete | Authenticated + CSRF | Complete a care item and atomically create its next occurrence when recurring |
 | POST | /pets/:id/weights | Authenticated + CSRF | Add a weight entry |
 | DELETE | /pets/:id/weights/:weightId | Authenticated + CSRF | Delete a weight entry |
 | GET | /pets/species | Authenticated | List species visible to the caller |
@@ -256,13 +259,19 @@ Person age must be an integer from 0 to 130. Pet age is optional and, when provi
 The database contains:
 - people: person records, including the legacy free-text pet field.
 - users: unique case-insensitive usernames and password hashes.
-- pets: structured pet records linked to people.id by a foreign key, including optional profile fields.\n- health_records: dated owner-entered care events linked to pets; deleting a pet cascades to its records.\n- weights: dated integer gram measurements linked to pets; one measurement per pet per date.
+- pets: structured pet records linked to people.id by a foreign key, including optional profile fields.\n- health_records: dated owner-entered care events linked to pets, including completion state and the generated next-record reference; deleting a pet cascades to its records.\n- weights: dated integer gram measurements linked to pets; one measurement per pet per date.
 
 Foreign keys are enabled. Deleting a person cascades to that person's structured pet records. The legacy people.pet text field remains for compatibility with the original project and is not the source of structured pet records.
 
 At startup, if the old animals table exists, its records are migrated to pets inside a transaction. The migration checks for missing person owners before copying. If orphaned records are found, the transaction rolls back and the original animals table remains intact so the data can be repaired instead of silently discarded.
 
 The better-sqlite3 adapter preserves the route layer's promise-shaped get, all, run and exec interface, but the underlying SQLite operations are synchronous. Keep queries short; this is suitable for a small learning application, not a high-concurrency database workload.
+
+### Care dashboard (Phase 2)
+
+The authenticated dashboard groups incomplete records with a `next_due_on` date into overdue items and items due within a selected 1–90 day window (30 days by default). Date calculations use UTC calendar dates, not local-time durations, so month boundaries and leap days are predictable.
+
+Marking a repeating care record complete is transactional: the source record is marked complete and its next occurrence is created in the same SQLite transaction. A stored completion timestamp and next-record reference make retries idempotent; repeating the request returns the same next-record identifier rather than creating duplicate occurrences. A record without a repeat interval is marked complete without generating another record. The application does not invent medical schedules: the owner enters the repeat interval based on professional guidance.
 
 ### Pet care records (Phase 1)
 
