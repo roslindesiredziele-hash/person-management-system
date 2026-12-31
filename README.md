@@ -169,7 +169,16 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | GET | /persons/:id/pets | Authenticated | List visible pets belonging to a person |
 | PATCH | /persons/:id/ownership | Administrator + CSRF | Explicitly transfer a person's record |
 | GET | /pets | Authenticated | List the caller's pets; admins can list all |
-| GET | /pets/export.csv | Authenticated | Export the caller's pets as safe CSV |\n| GET | /pets/:id/profile | Authenticated | Read an owned pet's profile details |\n| PUT | /pets/:id/profile | Authenticated + CSRF | Update profile details and microchip number |\n| GET | /pets/:id/records | Authenticated | List a pet's care records |\n| POST | /pets/:id/records | Authenticated + CSRF | Add a care record |\n| PUT | /pets/:id/records/:recordId | Authenticated + CSRF | Update a care record |\n| DELETE | /pets/:id/records/:recordId | Authenticated + CSRF | Delete a care record |\n| GET | /pets/:id/weights | Authenticated | List dated weight entries |\n| POST | /pets/:id/weights | Authenticated + CSRF | Add a weight entry |\n| DELETE | /pets/:id/weights/:weightId | Authenticated + CSRF | Delete a weight entry |
+| GET | /pets/export.csv | Authenticated | Export the caller's pets as safe CSV |
+| GET | /pets/:id/profile | Authenticated | Read an owned pet's profile details |
+| PUT | /pets/:id/profile | Authenticated + CSRF | Update profile details and microchip number |
+| GET | /pets/:id/records | Authenticated | List a pet's care records |
+| POST | /pets/:id/records | Authenticated + CSRF | Add a care record |
+| PUT | /pets/:id/records/:recordId | Authenticated + CSRF | Update a care record |
+| DELETE | /pets/:id/records/:recordId | Authenticated + CSRF | Delete a care record |
+| GET | /pets/:id/weights | Authenticated | List dated weight entries |
+| POST | /pets/:id/weights | Authenticated + CSRF | Add a weight entry |
+| DELETE | /pets/:id/weights/:weightId | Authenticated + CSRF | Delete a weight entry |
 | GET | /pets/species | Authenticated | List species visible to the caller |
 | POST | /pets | Authenticated + CSRF | Create a pet owned by the caller, linked to a visible person |
 | GET | /pets/:id | Authenticated | Read an owned pet or any pet as admin |
