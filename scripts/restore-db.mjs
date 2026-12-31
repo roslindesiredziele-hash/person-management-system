@@ -13,7 +13,7 @@ const destinationPath = resolve(destination);
 if (sourcePath === destinationPath) throw new Error("Restore source and destination must differ.");
 
 const backup = new Database(sourcePath, { readonly: true, fileMustExist: true });
-let integrity: unknown;
+let integrity;
 try {
     integrity = backup.pragma("integrity_check", { simple: true });
 } finally {
