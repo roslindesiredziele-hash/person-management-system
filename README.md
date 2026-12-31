@@ -35,6 +35,7 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Email verification and owner-configured reminders through a retryable webhook outbox.
 - Expiring, revocable read-only pet summaries; share tokens are stored only as hashes.
 - Authenticated JSON account export and password-confirmed account deletion.
+- Private iCalendar subscriptions for upcoming care due dates, with expiring and revocable feed tokens.
 - Login/registration form and sign-in/sign-out navigation.
 - HTTP interceptor that sends cookies and CSRF proof for state-changing API requests.
 - MFA challenge step during sign-in.
@@ -178,6 +179,10 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | POST | /pets/:id/share-links | Authenticated + CSRF + rate-limited | Create a read-only summary link that expires within 30 days |
 | DELETE | /pets/:id/share-links/:linkId | Authenticated + CSRF | Revoke a share link |
 | GET | /shared/:token | Public, rate-limited | Read a limited pet summary using an expiring share token |
+| GET | /calendar/feeds | Authenticated | List private calendar feed metadata without tokens |
+| POST | /calendar/feeds | Authenticated + CSRF + rate-limited | Create a private iCalendar feed (1–90 days, 30 by default) |
+| DELETE | /calendar/feeds/:id | Authenticated + CSRF | Revoke a calendar feed |
+| GET | /calendar/:token.ics | Public, rate-limited | Download upcoming care due dates as an RFC 5545 iCalendar feed |
 | GET | /persons | Authenticated | List the caller's people; admins can list all |
 | GET | /persons/export.csv | Authenticated | Export the caller's people as safe CSV |
 | POST | /persons | Authenticated + CSRF | Create a person owned by the caller |
@@ -283,6 +288,7 @@ The database contains:
 - reminders: deduplicated reminder instances for a care record and due date.
 - email_outbox: queued verification and reminder messages with retry state and idempotency keys.
 - share_links: hashed, expiring, revocable tokens for read-only pet summaries.
+- calendar_feeds: hashed, expiring, revocable tokens for read-only iCalendar subscriptions.
 
 Foreign keys are enabled. Deleting a person cascades to that person's structured pet records. The legacy people.pet text field remains for compatibility with the original project and is not the source of structured pet records.
 
@@ -295,6 +301,17 @@ The better-sqlite3 adapter preserves the route layer's promise-shaped get, all, 
 The authenticated dashboard groups incomplete records with a `next_due_on` date into overdue items and items due within a selected 1–90 day window (30 days by default). Date calculations use UTC calendar dates, not local-time durations, so month boundaries and leap days are predictable.
 
 Marking a repeating care record complete is transactional: the source record is marked complete and its next occurrence is created in the same SQLite transaction. A stored completion timestamp and next-record reference make retries idempotent; repeating the request returns the same next-record identifier rather than creating duplicate occurrences. A record without a repeat interval is marked complete without generating another record. The application does not invent medical schedules: the owner enters the repeat interval based on professional guidance.
+
+### Optional expansion (Phase 4)
+
+**Private iCalendar subscriptions**
+- An authenticated user can create a feed URL with a 256-bit random token; only the SHA-256 hash is stored.
+- Feed tokens expire after 1–90 days (30 by default), can be revoked, and are rate-limited on public access. Feed paths are redacted from request logs.
+- ICS output contains upcoming incomplete care due dates for the account's pets. It omits owner identity, private notes and costs, uses RFC 5545 text escaping and 75-octet line folding, and is sent with `Cache-Control: no-store`.
+- Feed metadata is included in account export and is removed with account deletion or by the retention worker.
+
+**Deliberate deferrals**
+- Household/editor/viewer membership, medication-dose scheduling and document uploads are not included in this optional phase. They require separate access-control, scheduling and file-storage threat reviews rather than being added as untested convenience features.
 
 ### Operations and privacy (Phase 3)
 
@@ -317,7 +334,7 @@ Marking a repeating care record complete is transactional: the source record is 
 
 **Retention**
 - Expired verification tokens are cleared by the worker.
-- Expired or revoked share-link metadata is removed 30 days after its expiry/revocation time.
+- Expired or revoked share-link and calendar-feed metadata is removed 30 days after its expiry/revocation time.
 - Sent/failed outbox messages are retained for 90 days.
 - Completed reminders and audit events are retained for 365 days.
 - Pending messages and reminders are not removed by these retention jobs.
