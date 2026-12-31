@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { likePattern, parseId, parseOptionalInt, parsePaging, parseSort } from '../query.ts';
-import { parseCredentials, parsePersonInput, parsePetInput, parseSearchText } from '../validation.ts';
+import { parseCredentials, parsePersonInput, parsePetInput, parseSearchText, parseSpeciesFilter } from '../validation.ts';
 
 describe('query helpers', () => {
     it('accepts only positive safe integer ids', () => {
@@ -76,6 +76,9 @@ describe('validation', () => {
         expect(parseSearchText('\nsearch').ok).toBe(false);
         expect(parseSearchText('A\u202EB').ok).toBe(false);
         expect(parseSearchText(['one', 'two']).ok).toBe(false);
+        expect(parseSpeciesFilter('s'.repeat(50))).toEqual({ ok: true, value: 's'.repeat(50) });
+        expect(parseSpeciesFilter('s'.repeat(51)).ok).toBe(false);
+        expect(parseSpeciesFilter(['dog', 'cat']).ok).toBe(false);
     });
 
     it('validates pets, normalizes their text and validates credentials', () => {
