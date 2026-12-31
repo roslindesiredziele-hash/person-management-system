@@ -121,6 +121,59 @@ describe('authentication', () => {
         expect(getSetCookies(verified).some((value) => value.startsWith('pms_session='))).toBe(true);
     });
 
+    it('rejects a session after its token version is revoked', async () => {
+        const registration = await request(app).post('/api/auth/register')
+            .send({ username: 'revoked_session', password: 'valid-password-1' });
+        expect(registration.status).toBe(201);
+        const auth = session(registration);
+        const { db } = await import('../db.ts');
+        await db.run("UPDATE users SET token_version = token_version + 1 WHERE username = ?", 'revoked_session');
+        expect((await request(app).get('/api/auth/me').set(auth)).status).toBe(401);
+    });
+
+    it('allows a recovery code to be consumed by only one concurrent MFA login', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const { db } = await import('../db.ts');
+        await authHeader('mfa_race_user');
+        const account = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", 'mfa_race_user');
+        const setup = await request(app).post('/api/auth/mfa/setup').set(await authHeader('mfa_race_user'));
+        expect(setup.status).toBe(200);
+        const enabled = await request(app).post('/api/auth/mfa/enable')
+            .set(await authHeader('mfa_race_user')).send({ code: currentTotp(setup.body.secret) });
+        expect(enabled.status).toBe(200);
+        const recoveryCode = enabled.body.recoveryCodes[0] as string;
+
+        await db.run(
+            "INSERT INTO mfa_login_challenges (challenge_hash, user_id, expires_at) VALUES (?, ?, ?)",
+            ['expired-challenge-test-hash', account!.id, Date.now() - 1]
+        );
+        const [loginA, loginB] = await Promise.all([
+            request(app).post('/api/auth/login').send({ username: 'mfa_race_user', password: 'correct horse battery' }),
+            request(app).post('/api/auth/login').send({ username: 'mfa_race_user', password: 'correct horse battery' })
+        ]);
+        expect(loginA.status).toBe(202);
+        expect(loginB.status).toBe(202);
+        expect(await db.get("SELECT challenge_hash FROM mfa_login_challenges WHERE challenge_hash = ?", 'expired-challenge-test-hash')).toBeUndefined();
+
+        const [verifyA, verifyB] = await Promise.all([
+            request(app).post('/api/auth/mfa/verify').send({ challengeId: loginA.body.challengeId, code: recoveryCode }),
+            request(app).post('/api/auth/mfa/verify').send({ challengeId: loginB.body.challengeId, code: recoveryCode })
+        ]);
+        expect([verifyA.status, verifyB.status].sort((a, b) => a - b)).toEqual([200, 401]);
+        const remaining = await db.get<{ mfa_recovery_hashes: string }>(
+            "SELECT mfa_recovery_hashes FROM users WHERE username = ?", 'mfa_race_user'
+        );
+        expect(JSON.parse(remaining!.mfa_recovery_hashes)).toHaveLength(7);
+    });
+
+    it('returns JSON for unknown API routes', async () => {
+        const response = await request(app).get('/api/not-a-real-endpoint');
+        expect(response.status).toBe(404);
+        expect(response.headers['content-type']).toContain('application/json');
+        expect(response.body).toEqual({ error: 'Not found' });
+    });
+
     it('rejects explicit cross-origin login and registration attempts', async () => {
         const registration = await request(app).post('/api/auth/register')
             .set('Origin', 'https://attacker.example')
