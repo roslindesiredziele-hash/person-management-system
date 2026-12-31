@@ -23,6 +23,7 @@ The browser is treated as untrusted. API authorization is enforced by the backen
 - CSV output neutralizes spreadsheet formula prefixes. Security headers and content-security policies are applied by Express.
 - Legacy data migration is transactional and refuses to silently discard rows with missing owners.
 - Pet profile, health-record and weight endpoints first verify access to the parent pet. Child records follow the pet's current account ownership after an administrator transfer; their `created_by` field remains an audit attribution. Microchip values are unique per account. Date-only inputs are calendar-validated and future performed/measurement dates are rejected.
+- The care dashboard scopes due items through the parent pet. Marking a repeating record complete uses a SQLite write transaction to mark the source and create the next occurrence together; the completion timestamp and next-record reference make retries idempotent.
 
 ## Automated attack-oriented coverage
 
@@ -36,6 +37,7 @@ The test suites exercise representative cases for:
 - Oversized text fields, control characters, bidi formatting controls and unpaired Unicode surrogates.
 - CSV formula injection, migration rollback and API error responses.
 - Pet-care input validation, parent-pet ownership isolation, profile uniqueness, date bounds, weight constraints and cascade deletion of care history.
+- Dashboard due-window boundaries, leap-year/month-end arithmetic, account scoping, invalid window sizes, recurring completion and concurrent duplicate completion attempts.
 - Frontend cookie restoration, credentialed requests and CSRF header attachment.
 
 CI runs backend and frontend tests and builds, plus dependency audits at the configured severity threshold.
