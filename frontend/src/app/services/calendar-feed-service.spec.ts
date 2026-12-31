@@ -27,7 +27,7 @@ describe("CalendarFeedService", () => {
         expect(create.request.body).toEqual({ expiresInDays: 30 });
         create.flush({
             id: 4, expiresAt: "2027-01-30T00:00:00.000Z",
-            path: "/api/calendar/token.ics", token: "token"
+            path: "/api/calendar/token.ics", url: "https://app.example.test/api/calendar/token.ics", token: "token"
         });
 
         service.revoke(4).subscribe();
