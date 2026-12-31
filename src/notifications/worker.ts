@@ -233,8 +233,7 @@ export async function cleanupExpiredOperationalData(now = new Date()): Promise<v
     await db.run("DELETE FROM audit_log WHERE created_at <= ?", auditCutoff);
 }
 
-export function startNotificationWorker(): ReturnType<typeof setInterval> | undefined {
-    if (!process.env.EMAIL_WEBHOOK_URL || !process.env.EMAIL_WEBHOOK_TOKEN) return undefined;
+export function startNotificationWorker(): ReturnType<typeof setInterval> {
     const run = async () => {
         try {
             await cleanupExpiredOperationalData();
