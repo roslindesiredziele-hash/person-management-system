@@ -180,13 +180,28 @@ petCareRouter.get("/:petId/profile", async (req: Request, res: Response) => {
     if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
     const user = res.locals.user as SessionUser;
     if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
-    const profile = await db.get(
+    const profile = await db.get<{
+        id: number;
+        birthDate: string | null;
+        birthDateEstimated: number;
+        sex: string;
+        neutered: number | null;
+        microchipNumber: string | null;
+        colour: string | null;
+        status: string;
+        notes: string | null;
+    }>(
         `SELECT id, birth_date AS birthDate, birth_date_estimated AS birthDateEstimated,
                 sex, neutered, microchip_number AS microchipNumber, colour, status, notes
          FROM pets WHERE id = ?`,
         petId
     );
-    res.json(profile);
+    if (!profile) { res.status(404).json({ error: "Pet not found" }); return; }
+    res.json({
+        ...profile,
+        birthDateEstimated: profile.birthDateEstimated === 1,
+        neutered: profile.neutered === null ? null : profile.neutered === 1,
+    });
 });
 
 petCareRouter.put("/:petId/profile", async (req: Request, res: Response) => {
