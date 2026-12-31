@@ -30,6 +30,7 @@
   <section class="card">
     <h2>Medication courses</h2>
     <p>Record the medication name and owner-entered instructions. This feature does not recommend medication or dosage.</p>
+    @if (household()?.currentRole !== "viewer") {
     <form (ngSubmit)="addCourse()">
       <label>Medication name <input name="medicationName" [(ngModel)]="course.medicationName" maxlength="120" required></label>
       <label>Instructions <textarea name="instructions" [(ngModel)]="course.instructions" maxlength="2000"></textarea></label>
@@ -39,6 +40,7 @@
       </div>
       <button type="submit">Add course</button>
     </form>
+    }
     <ul>
       @for (item of courses(); track item.id) {
         <li>
@@ -51,6 +53,7 @@
     </ul>
     @if (selectedCourseId() !== null) {
       <h3>Dose records</h3>
+      @if (household()?.currentRole !== "viewer") {
       <form (ngSubmit)="addDose()">
         <label>Scheduled at <input type="datetime-local" name="scheduledAt" [(ngModel)]="dose.scheduledAt" required></label>
         <label>Amount / unit <input name="amount" [(ngModel)]="dose.amount" maxlength="80" required></label>
@@ -58,6 +61,7 @@
         <label>Notes <textarea name="doseNotes" [(ngModel)]="dose.notes" maxlength="1000"></textarea></label>
         <button type="submit">Record dose</button>
       </form>
+      }
       <ul>
         @for (item of doses(); track item.id) {
           <li><span>{{ item.scheduledAt | date:'medium' }} · {{ item.amount }} · {{ item.administeredAt ? ('Administered ' + (item.administeredAt | date:'short')) : 'Not marked administered' }}</span>
@@ -71,10 +75,12 @@
   <section class="card">
     <h2>Private documents</h2>
     <p>PDF, PNG and JPEG files up to 10 MiB. Files are stored outside the public web root.</p>
+    @if (household()?.currentRole !== "viewer") {
     <form (ngSubmit)="upload()">
       <label>Choose document <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" (change)="chooseFile($event)"></label>
       <button type="submit" [disabled]="!selectedFile">Upload document</button>
     </form>
+    }
     <ul>
       @for (item of documents(); track item.id) {
         <li><span>{{ item.filename }} · {{ (item.sizeBytes / 1024).toFixed(1) }} KiB</span>
