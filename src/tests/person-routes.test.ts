@@ -211,3 +211,20 @@ it('exports visible people and neutralizes spreadsheet formulas', async () => {
     expect(response.headers['content-type']).toContain('text/csv');
     expect(response.text).toContain("'=HYPERLINK");
 });
+
+it('does not cascade-delete a pet owned by another account', async () => {
+    await authHeader('foreign_pet_owner');
+    const foreign = await db.get<{ id: number }>("SELECT id FROM users WHERE username = 'foreign_pet_owner'");
+    const created = await request(app).post('/api/persons').set(auth).send({
+        name: 'Shared', surname: 'Owner', age: 40
+    });
+    const pet = await db.get<{ id: number }>(
+        `INSERT INTO pets (name, species, owner_id, created_by)
+         VALUES ('ForeignPet', 'cat', ?, ?) RETURNING id`,
+        [created.body.id, foreign!.id]
+    );
+    const response = await request(app).delete(`/api/persons/${created.body.id}`).set(auth);
+    expect(response.status).toBe(409);
+    expect(await db.get('SELECT id FROM people WHERE id = ?', created.body.id)).toBeTruthy();
+    expect(await db.get('SELECT id FROM pets WHERE id = ?', pet!.id)).toBeTruthy();
+});
