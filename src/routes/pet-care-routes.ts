@@ -106,7 +106,7 @@ petCareRouter.delete("/:petId/records/:recordId", async (req: Request, res: Resp
     if (petId === null || recordId === null) { res.status(400).json({ error: "wrong id" }); return; }
     const user = res.locals.user as SessionUser;
     const result = await db.run(
-        "DELETE FROM health_records WHERE id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM pets WHERE pets.id = weights.pet_id AND (pets.created_by = ? OR ? = 'admin'))",
+        "DELETE FROM health_records WHERE id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM pets WHERE pets.id = health_records.pet_id AND (pets.created_by = ? OR ? = 'admin'))",
         [recordId, petId, user.id, user.role]);
     if (result.changes !== 1) { res.status(404).json({ error: "Health record not found" }); return; }
     await writeAuditLog(user.id, "health_record.delete", "health_record", recordId, { petId }, req.ip ?? null);
@@ -150,7 +150,7 @@ petCareRouter.delete("/:petId/weights/:weightId", async (req: Request, res: Resp
     if (petId === null || weightId === null) { res.status(400).json({ error: "wrong id" }); return; }
     const user = res.locals.user as SessionUser;
     const result = await db.run(
-        "DELETE FROM weights WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')",
+        "DELETE FROM weights WHERE id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM pets WHERE pets.id = weights.pet_id AND (pets.created_by = ? OR ? = 'admin'))",
         [weightId, petId, user.id, user.role]);
     if (result.changes !== 1) { res.status(404).json({ error: "Weight entry not found" }); return; }
     await writeAuditLog(user.id, "pet.weight_deleted", "weight", weightId, { petId }, req.ip ?? null);
