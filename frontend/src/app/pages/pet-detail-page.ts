@@ -251,9 +251,17 @@ export class PetDetailPage {
             next: value => this.weights.set(value),
             error: failure => this.fail("load weights", failure),
         });
-        this.shareApi.list(this.petId).subscribe({
-            next: value => this.shareLinks.set(value),
-            error: failure => this.fail("load share links", failure),
+        this.http.get<{ currentRole: "owner" | "editor" | "viewer" }>("api/pets/" + this.petId + "/household").subscribe({
+            next: household => {
+                this.currentRole.set(household.currentRole);
+                if (household.currentRole === "owner") {
+                    this.shareApi.list(this.petId).subscribe({
+                        next: value => this.shareLinks.set(value),
+                        error: failure => this.fail("load share links", failure),
+                    });
+                }
+            },
+            error: failure => this.fail("load household access", failure),
         });
     }
 
