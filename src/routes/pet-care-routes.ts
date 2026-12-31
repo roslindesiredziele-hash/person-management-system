@@ -37,7 +37,7 @@ petCareRouter.get("/:petId/records", async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
     const rows = await db.all(`${RECORD_SELECT}
-        WHERE health_records.pet_id = ? AND (health_records.created_by = ? OR ? = 'admin')
+        WHERE health_records.pet_id = ? AND EXISTS (SELECT 1 FROM pets WHERE pets.id = health_records.pet_id AND (pets.created_by = ? OR ? = 'admin'))
         ORDER BY health_records.performed_on DESC, health_records.id DESC`,
         [petId, user.id, user.role]);
     res.json(rows);
@@ -67,7 +67,7 @@ petCareRouter.post("/:petId/records", async (req: Request, res: Response) => {
          value.repeatEveryDays, value.providerId, value.batchOrDose, value.costCents,
          value.notes, user.id]);
     await writeAuditLog(user.id, "health_record.create", "health_record", created!.id, { petId, kind: value.kind }, req.ip ?? null);
-    const row = await db.get(`${RECORD_SELECT} WHERE health_records.id = ? AND health_records.created_by = ?`, [created!.id, user.id]);
+    const row = await db.get(`${RECORD_SELECT} WHERE health_records.id = ?`, [created!.id]);
     res.status(201).json(row);
 });
 
@@ -91,7 +91,7 @@ petCareRouter.put("/:petId/records/:recordId", async (req: Request, res: Respons
         UPDATE health_records SET kind = ?, title = ?, performed_on = ?, next_due_on = ?,
             repeat_every_days = ?, provider_id = ?, batch_or_dose = ?, cost_cents = ?,
             notes = ?, updated_at = datetime('now')
-        WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')`,
+        WHERE id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM pets WHERE pets.id = health_records.pet_id AND (pets.created_by = ? OR ? = 'admin'))`,
         [value.kind, value.title, value.performedOn, value.nextDueOn, value.repeatEveryDays,
          value.providerId, value.batchOrDose, value.costCents, value.notes,
          recordId, petId, user.id, user.role]);
@@ -106,7 +106,7 @@ petCareRouter.delete("/:petId/records/:recordId", async (req: Request, res: Resp
     if (petId === null || recordId === null) { res.status(400).json({ error: "wrong id" }); return; }
     const user = res.locals.user as SessionUser;
     const result = await db.run(
-        "DELETE FROM health_records WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')",
+        "DELETE FROM health_records WHERE id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM pets WHERE pets.id = weights.pet_id AND (pets.created_by = ? OR ? = 'admin'))",
         [recordId, petId, user.id, user.role]);
     if (result.changes !== 1) { res.status(404).json({ error: "Health record not found" }); return; }
     await writeAuditLog(user.id, "health_record.delete", "health_record", recordId, { petId }, req.ip ?? null);
@@ -119,7 +119,7 @@ petCareRouter.get("/:petId/weights", async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
     res.json(await db.all(
-        "SELECT id, pet_id AS petId, measured_on AS measuredOn, weight_grams AS weightGrams FROM weights WHERE pet_id = ? AND (created_by = ? OR ? = 'admin') ORDER BY measured_on ASC",
+        "SELECT id, pet_id AS petId, measured_on AS measuredOn, weight_grams AS weightGrams FROM weights WHERE pet_id = ? AND EXISTS (SELECT 1 FROM pets WHERE pets.id = weights.pet_id AND (pets.created_by = ? OR ? = 'admin')) ORDER BY measured_on ASC",
         [petId, user.id, user.role]));
 });
 
