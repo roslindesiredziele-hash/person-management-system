@@ -59,7 +59,7 @@
           <div>
             <strong>Calendar feed #{{ feed.id }}</strong>
             <span>Expires {{ feed.expiresAt | date:'medium' }}</span>
-            <span>{{ feed.revokedAt ? 'Revoked' : 'Active' }}</span>
+            <span>{{ calendarFeedStatus(feed) }}</span>
           </div>
           @if (!feed.revokedAt) {
             <button type="button" class="danger" (click)="revokeCalendarFeed(feed)" [disabled]="calendarBusy()">Revoke</button>
