@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import request from "supertest";
 import { beforeAll, beforeEach, describe, it, expect } from "vitest";
 import app from "../server.ts";
@@ -52,7 +53,7 @@ describe("notification settings and email verification", () => {
             "SELECT body FROM email_outbox WHERE user_id = ? AND requires_verified = 0",
             userId
         );
-        expect(outbox?.body).toContain("Verify your email address");
+        expect(outbox?.body).toContain("verify your email address");
         expect(outbox?.body).toContain("token=");
     });
 
@@ -85,13 +86,15 @@ describe("notification settings and email verification", () => {
     });
 
     it("rejects expired verification links", async () => {
+        const token = "A".repeat(43);
+        const hash = createHash("sha256").update(token).digest("hex");
         await db.run(
             `INSERT INTO notification_settings
              (user_id, email, verification_token_hash, verification_expires_at)
-             VALUES (?, 'expired@example.test', lower(hex(randomblob(32))), '2000-01-01T00:00:00.000Z')`,
-            userId
+             VALUES (?, 'expired@example.test', ?, '2000-01-01T00:00:00.000Z')`,
+            [userId, hash]
         );
-        expect((await request(app).get("/api/notifications/verify").query({ token: "A".repeat(43) })).status).toBe(400);
+        expect((await request(app).get("/api/notifications/verify").query({ token })).status).toBe(400);
     });
 
     it("resets verification and updates pending reminders when the address changes", async () => {
