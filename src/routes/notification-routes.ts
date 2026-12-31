@@ -19,6 +19,21 @@ function tokenHash(token: string): string {
     return createHash("sha256").update(token).digest("hex");
 }
 
+function makeVerificationUrl(token: string): string {
+    const origin = new URL(
+        process.env.APP_PUBLIC_URL ?? process.env.APP_ORIGIN ?? "http://localhost:4200"
+    );
+    const localDevelopment = process.env.NODE_ENV !== "production" &&
+        ["localhost", "127.0.0.1", "::1"].includes(origin.hostname);
+    if ((origin.protocol !== "https:" && !localDevelopment) ||
+        origin.username || origin.password || origin.search || origin.hash) {
+        throw new Error("APP_PUBLIC_URL must be a trusted HTTPS origin in production");
+    }
+    const url = new URL("/api/notifications/verify", origin);
+    url.searchParams.set("token", token);
+    return url.toString();
+}
+
 function validTimezone(value: unknown): value is string {
     if (typeof value !== "string" || value.length < 1 || value.length > 64) return false;
     try {
@@ -146,8 +161,7 @@ notificationRouter.put("/", settingsWriteLimiter, async (req: Request, res: Resp
     }
 
     if (verificationToken) {
-        const publicOrigin = process.env.APP_PUBLIC_URL ?? process.env.APP_ORIGIN ?? "http://localhost:4200";
-        const verificationUrl = `${publicOrigin.replace(/\/$/, "")}/api/notifications/verify?token=${verificationToken}`;
+        const verificationUrl = makeVerificationUrl(verificationToken!);
         await db.run(
             `INSERT OR IGNORE INTO email_outbox
                 (user_id, to_address, subject, body, requires_verified, idempotency_key)
