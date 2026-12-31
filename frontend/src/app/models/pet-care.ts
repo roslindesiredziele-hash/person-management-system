@@ -29,6 +29,8 @@ export interface HealthRecord {
     costCents: number | null;
     notes: string | null;
     createdAt?: string;
+    completedAt?: string | null;
+    nextRecordId?: number | null;
 }
 
 export interface WeightEntry {

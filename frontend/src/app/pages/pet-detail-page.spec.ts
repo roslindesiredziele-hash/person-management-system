@@ -36,6 +36,7 @@ describe("PetDetailPage", () => {
         http.expectOne("api/pets/7/weights").flush([
             { id: 1, petId: 7, measuredOn: "2026-01-15", weightGrams: 12500 }
         ]);
+        http.expectOne("api/pets/7/share-links").flush([]);
         fixture.detectChanges();
     });
 
@@ -79,6 +80,34 @@ describe("PetDetailPage", () => {
         });
         fixture.detectChanges();
         expect(fixture.nativeElement.textContent).toContain("Booster vaccination");
+    });
+
+    it("creates and revokes a read-only share link", () => {
+        const createButton = Array.from(
+            fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
+        ).find(item => item.textContent?.includes("Create share link"));
+        if (!createButton) throw new Error("Create share link button not found");
+        createButton.click();
+        const create = http.expectOne("api/pets/7/share-links");
+        expect(create.request.method).toBe("POST");
+        expect(create.request.body).toEqual({ expiresInDays: 7 });
+        create.flush({
+            id: 8, scope: "summary", expiresAt: "2027-01-07T00:00:00.000Z",
+            path: "/api/shared/secure-token", token: "secure-token"
+        });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain("/api/shared/secure-token");
+
+        const revokeButton = Array.from(
+            fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
+        ).find(item => item.textContent?.trim() === "Revoke");
+        if (!revokeButton) throw new Error("Revoke share link button not found");
+        revokeButton.click();
+        const revoke = http.expectOne("api/pets/7/share-links/8");
+        expect(revoke.request.method).toBe("DELETE");
+        revoke.flush(null);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain("Revoked");
     });
 
     it("saves the profile using the pet-scoped endpoint", () => {

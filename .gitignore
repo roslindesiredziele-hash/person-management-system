@@ -5,8 +5,9 @@ node_modules/
 dist/
 .angular/
 
-# Local database
+# Local database and backups
 data/*
+backups/
 !data/.gitkeep
 
 # Environment variables and secrets

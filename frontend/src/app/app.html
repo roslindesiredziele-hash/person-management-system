@@ -11,7 +11,9 @@
       <a routerLink="/people" routerLinkActive="active">People</a>
       <a routerLink="/pets" routerLinkActive="active">Pets</a>
       @if (auth.isLoggedIn()) {
+        <a routerLink="/dashboard" routerLinkActive="active">Care dashboard</a>
         <a routerLink="/security" routerLinkActive="active">Security</a>
+        <a routerLink="/settings" routerLinkActive="active">Privacy</a>
       }
     </nav>
 

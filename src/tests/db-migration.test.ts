@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDatabase, migrateLegacyAnimals, migrateSecuritySchema, migratePetCareSchema } from "../db.ts";
+import { createDatabase, migrateLegacyAnimals, migrateSecuritySchema, migratePetCareSchema, migrateCareDashboardSchema, migrateOperationsPrivacySchema, migrateOptionalExpansionSchema } from "../db.ts";
 
 let migrationDb: ReturnType<typeof createDatabase>;
 
@@ -119,10 +119,17 @@ describe("security schema migration", () => {
         await migrateSecuritySchema(migrationDb);
         await migratePetCareSchema(migrationDb);
         await migratePetCareSchema(migrationDb);
+        await migrateCareDashboardSchema(migrationDb);
+        await migrateCareDashboardSchema(migrationDb);
+        await migrateOperationsPrivacySchema(migrationDb);
+        await migrateOperationsPrivacySchema(migrationDb);
+        await migrateOptionalExpansionSchema(migrationDb);
+        await migrateOptionalExpansionSchema(migrationDb);
 
         const userColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(users)");
         const peopleColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(people)");
         const petColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(pets)");
+        const recordColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(health_records)");
         expect(userColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
             "role", "token_version", "mfa_secret_enc", "mfa_enabled", "mfa_recovery_hashes", "mfa_last_counter"
         ]));
@@ -131,12 +138,15 @@ describe("security schema migration", () => {
             "created_by", "birth_date", "birth_date_estimated", "sex", "neutered",
             "microchip_number", "colour", "status", "notes"
         ]));
+        expect(recordColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
+            "completed_at", "next_record_id"
+        ]));
 
         const tables = await migrationDb.all<{ name: string }[]>(
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         );
         expect(tables.map((table) => table.name)).toEqual(expect.arrayContaining([
-            "audit_log", "rate_limit_buckets", "mfa_login_challenges", "health_records", "weights"
+            "audit_log", "rate_limit_buckets", "mfa_login_challenges", "health_records", "weights", "notification_settings", "reminders", "email_outbox", "share_links", "calendar_feeds"
         ]));
     });
 });

@@ -343,3 +343,213 @@ export async function migratePetCareSchema(
 
 await migratePetCareSchema();
 
+/** Adds idempotent completion state used by the due-date dashboard. */
+export async function migrateCareDashboardSchema(
+    database: DatabaseConnection = db
+): Promise<void> {
+    const rows = await database.all<{ name: string }[]>("PRAGMA table_info(health_records)");
+    const names = new Set(rows.map((row) => row.name));
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        if (!names.has("completed_at")) {
+            await database.exec("ALTER TABLE health_records ADD COLUMN completed_at TEXT");
+        }
+        if (!names.has("next_record_id")) {
+            await database.exec("ALTER TABLE health_records ADD COLUMN next_record_id INTEGER REFERENCES health_records(id) ON DELETE SET NULL");
+        }
+        await database.exec("CREATE INDEX IF NOT EXISTS idx_health_records_completion ON health_records(completed_at, next_due_on)");
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+
+await migrateCareDashboardSchema();
+
+/** Adds account privacy, expiring sharing and notification outbox tables. */
+export async function migrateOperationsPrivacySchema(
+    database: DatabaseConnection = db
+): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS notification_settings (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                email TEXT NOT NULL,
+                email_verified_at TEXT,
+                verification_token_hash TEXT,
+                verification_expires_at TEXT,
+                days_before TEXT NOT NULL DEFAULT '[7,1]',
+                timezone TEXT NOT NULL DEFAULT 'UTC',
+                enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_settings_email
+                ON notification_settings(email COLLATE NOCASE);
+
+            CREATE TABLE IF NOT EXISTS reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                health_record_id INTEGER NOT NULL REFERENCES health_records(id) ON DELETE CASCADE,
+                due_on TEXT NOT NULL,
+                remind_on TEXT NOT NULL,
+                channel TEXT NOT NULL DEFAULT 'email' CHECK (channel = 'email'),
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'done', 'dismissed')),
+                sent_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE (health_record_id, due_on, remind_on, channel)
+            );
+            CREATE INDEX IF NOT EXISTS idx_reminders_user_status ON reminders(user_id, status, remind_on);
+
+            CREATE TABLE IF NOT EXISTS email_outbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                to_address TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                body TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sending', 'sent', 'failed')),
+                attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+                next_attempt_at TEXT NOT NULL DEFAULT (datetime('now')),
+                last_error TEXT,
+                requires_verified INTEGER NOT NULL DEFAULT 1 CHECK (requires_verified IN (0, 1)),
+                idempotency_key TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                sent_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_email_outbox_pending ON email_outbox(status, next_attempt_at);
+
+            CREATE TABLE IF NOT EXISTS share_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                scope TEXT NOT NULL DEFAULT 'summary' CHECK (scope = 'summary'),
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_share_links_pet ON share_links(pet_id, created_by);
+            CREATE INDEX IF NOT EXISTS idx_share_links_expiry ON share_links(expires_at);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+
+await migrateOperationsPrivacySchema();
+
+/** Adds expiring private iCalendar feed tokens. */
+export async function migrateOptionalExpansionSchema(
+    database: DatabaseConnection = db
+): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS calendar_feeds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_calendar_feeds_user ON calendar_feeds(user_id, expires_at);
+            CREATE INDEX IF NOT EXISTS idx_calendar_feeds_expiry ON calendar_feeds(expires_at);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+
+await migrateOptionalExpansionSchema();
+
+
+
+
+
+
+/** Private pet documents. File bytes live outside the public web root. */
+export async function migratePrivateDocumentsSchema(database: DatabaseConnection = db): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS pet_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                storage_key TEXT NOT NULL UNIQUE,
+                original_name TEXT NOT NULL,
+                media_type TEXT NOT NULL CHECK (media_type IN ('application/pdf', 'image/jpeg', 'image/png')),
+                size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760),
+                uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_pet_documents_pet ON pet_documents(pet_id, created_at DESC);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+await migratePrivateDocumentsSchema();
+
+/** Household access and structured medication course schema. */
+export async function migrateHouseholdMedicationSchema(database: DatabaseConnection = db): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS pet_household_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                role TEXT NOT NULL CHECK (role IN ('editor', 'viewer')),
+                invited_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                revoked_at TEXT,
+                UNIQUE (pet_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_pet_household_active
+                ON pet_household_members(pet_id, revoked_at, user_id);
+            CREATE TABLE IF NOT EXISTS medication_courses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                medication_name TEXT NOT NULL CHECK (length(trim(medication_name)) BETWEEN 1 AND 120),
+                instructions TEXT,
+                start_on TEXT NOT NULL,
+                end_on TEXT,
+                created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                CHECK (end_on IS NULL OR end_on >= start_on)
+            );
+            CREATE INDEX IF NOT EXISTS idx_medication_courses_pet
+                ON medication_courses(pet_id, start_on DESC);
+            CREATE TABLE IF NOT EXISTS medication_doses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                course_id INTEGER NOT NULL REFERENCES medication_courses(id) ON DELETE CASCADE,
+                scheduled_at TEXT NOT NULL,
+                amount TEXT NOT NULL CHECK (length(trim(amount)) BETWEEN 1 AND 80),
+                administered_at TEXT,
+                notes TEXT,
+                created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE (course_id, scheduled_at)
+            );
+            CREATE INDEX IF NOT EXISTS idx_medication_doses_course
+                ON medication_doses(course_id, scheduled_at);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+await migrateHouseholdMedicationSchema();
