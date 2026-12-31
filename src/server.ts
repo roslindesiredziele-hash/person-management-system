@@ -22,7 +22,8 @@ app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: false, limit: "1kb" }));
 
 morgan.token("path", (req) => {
-    const path = ((req as Request).originalUrl ?? req.url ?? "").split("?", 1)[0] || "/";
+    const originalUrl = (req as unknown as { originalUrl?: string }).originalUrl ?? req.url ?? "";
+    const path = originalUrl.split("?", 1)[0] || "/";
     return path.startsWith("/api/shared/") ? "/api/shared/[redacted]" : path;
 });
 app.use(morgan(":method :path :status :response-time ms - :res[content-length]"));
