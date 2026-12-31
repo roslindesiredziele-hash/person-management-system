@@ -1,6 +1,7 @@
 import { provideHttpClient } from "@angular/common/http";
 import { HttpTestingController, provideHttpClientTesting } from "@angular/common/http/testing";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
+import { provideRouter } from "@angular/router";
 import { DashboardPage } from "./dashboard-page";
 
 describe("DashboardPage", () => {
@@ -10,7 +11,7 @@ describe("DashboardPage", () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [DashboardPage],
-            providers: [provideHttpClient(), provideHttpClientTesting()],
+            providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
         }).compileComponents();
         http = TestBed.inject(HttpTestingController);
         fixture = TestBed.createComponent(DashboardPage);
