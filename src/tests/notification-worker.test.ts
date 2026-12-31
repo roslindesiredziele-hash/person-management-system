@@ -150,6 +150,11 @@ describe("notification outbox delivery", () => {
             [petId, "b".repeat(64), userId]
         );
         await db.run(
+            `INSERT INTO calendar_feeds (user_id, token_hash, expires_at)
+             VALUES (?, ?, '2026-11-01T00:00:00.000Z')`,
+            [userId, "c".repeat(64)]
+        );
+        await db.run(
             `INSERT INTO email_outbox
              (user_id, to_address, subject, body, status, requires_verified, idempotency_key, created_at)
              VALUES (?, 'retention@example.test', 'Old sent', 'Body', 'sent', 0, 'old-sent', '2026-09-01 00:00:00')`,
@@ -185,6 +190,7 @@ describe("notification outbox delivery", () => {
         );
         expect(settings?.verification_token_hash).toBeNull();
         expect(await db.get("SELECT id FROM share_links WHERE token_hash = ?", "b".repeat(64))).toBeUndefined();
+        expect(await db.get("SELECT id FROM calendar_feeds WHERE token_hash = ?", "c".repeat(64))).toBeUndefined();
         expect(await db.get("SELECT id FROM email_outbox WHERE idempotency_key = 'old-sent'")).toBeUndefined();
         expect(await db.get("SELECT id FROM email_outbox WHERE idempotency_key = 'old-pending'")).toBeTruthy();
         expect(await db.get("SELECT id FROM reminders WHERE health_record_id = ?", record!.id)).toBeUndefined();

@@ -223,6 +223,10 @@ export async function cleanupExpiredOperationalData(now = new Date()): Promise<v
         [shareCutoff, shareCutoff]
     );
     await db.run(
+        "DELETE FROM calendar_feeds WHERE expires_at <= ? OR revoked_at <= ?",
+        [shareCutoff, shareCutoff]
+    );
+    await db.run(
         "DELETE FROM email_outbox WHERE status IN ('sent', 'failed') AND created_at <= ?",
         outboxCutoff
     );

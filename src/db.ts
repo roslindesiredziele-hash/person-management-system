@@ -444,5 +444,34 @@ export async function migrateOperationsPrivacySchema(
 
 await migrateOperationsPrivacySchema();
 
+/** Adds expiring private iCalendar feed tokens. */
+export async function migrateOptionalExpansionSchema(
+    database: DatabaseConnection = db
+): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS calendar_feeds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_calendar_feeds_user ON calendar_feeds(user_id, expires_at);
+            CREATE INDEX IF NOT EXISTS idx_calendar_feeds_expiry ON calendar_feeds(expires_at);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+
+await migrateOptionalExpansionSchema();
+
+
 
 

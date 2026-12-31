@@ -38,12 +38,14 @@ describe("account data export", () => {
         await request(app).post(`/api/pets/${petId}/records`).set(auth).send({
             kind: "vet_visit", title: "Check-up", performedOn: "2026-01-01"
         });
+        const feed = await request(app).post("/api/calendar/feeds").set(auth).send({});
         const response = await request(app).get("/api/account/export").set(auth);
         expect(response.status).toBe(200);
         expect(response.headers["content-disposition"]).toContain("account-export.json");
         expect(response.body.account.username).toBe("account_privacy_user");
         expect(response.body.pets.some((pet: { id: number }) => pet.id === petId)).toBe(true);
         expect(response.body.healthRecords.some((record: { petId: number }) => record.petId === petId)).toBe(true);
+        expect(response.body.calendarFeeds.some((item: { id: number }) => item.id === feed.body.id)).toBe(true);
         const serialized = JSON.stringify(response.body);
         expect(serialized).not.toContain("password_hash");
         expect(serialized).not.toContain("mfa_secret_enc");
@@ -66,6 +68,7 @@ describe("account deletion", () => {
             userId
         );
         await request(app).post(`/api/pets/${petId}/share-links`).set(auth).send({});
+        const calendarFeed = await request(app).post("/api/calendar/feeds").set(auth).send({});
 
         expect((await request(app).delete("/api/account").set(auth).send({})).status).toBe(400);
         expect((await request(app).delete("/api/account").set(auth).send({ password: "wrong password" })).status).toBe(401);
@@ -78,6 +81,7 @@ describe("account deletion", () => {
         expect(await db.get("SELECT id FROM pets WHERE id = ?", petId)).toBeUndefined();
         expect(await db.get("SELECT id FROM health_records WHERE pet_id = ?", petId)).toBeUndefined();
         expect(await db.get("SELECT id FROM weights WHERE pet_id = ?", petId)).toBeUndefined();
+        expect(await db.get("SELECT id FROM calendar_feeds WHERE id = ?", calendarFeed.body.id)).toBeUndefined();
         const audit = await db.get<{
             actor_user_id: number | null; entity_id: number | null;
             ip_address: string | null; metadata_json: string;

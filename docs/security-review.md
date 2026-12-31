@@ -27,6 +27,7 @@ The browser is treated as untrusted. API authorization is enforced by the backen
 - Account export excludes password hashes, MFA secrets and raw share tokens. Account deletion requires the current password, protects the last administrator and removes account-owned data in one transaction; historical audit events linked to the account are anonymized before an anonymous deletion event is retained.
 - Share links use 256-bit random tokens stored only as SHA-256 hashes, expire within 30 days, can be revoked, and are revoked on pet ownership transfer. Public summaries omit owner identity, private notes and cost/batch details; token paths are redacted from request logs.
 - Email verification tokens are hashed, expire after 30 minutes and require explicit POST confirmation. Reminder emails are queued only for verified addresses; the outbox uses idempotency keys, bounded retries and a configured HTTPS webhook.
+- Private calendar feeds use 256-bit random tokens stored only as SHA-256 hashes, expire within 90 days and can be revoked. ICS output omits private notes/costs, escapes text and folds UTF-8 lines to the RFC 5545 limit; feed paths are redacted from logs.
 
 ## Automated attack-oriented coverage
 
@@ -41,7 +42,7 @@ The test suites exercise representative cases for:
 - CSV formula injection, migration rollback and API error responses.
 - Pet-care input validation, parent-pet ownership isolation, profile uniqueness, date bounds, weight constraints and cascade deletion of care history.
 - Dashboard due-window boundaries, leap-year/month-end arithmetic, account scoping, invalid window sizes, recurring completion and concurrent duplicate completion attempts.
-- Account export/deletion, last-admin protection, expiring/revoked share links, limited public summaries, email verification, unverified reminder blocking, outbox retry behavior and retention cleanup.
+- Account export/deletion, last-admin protection, expiring/revoked share links, limited public summaries, email verification, unverified reminder blocking, outbox retry behavior, retention cleanup and private iCalendar feed expiry/revocation/escaping.
 - SQLite online backup and integrity-checked restore scripts.
 - Frontend cookie restoration, credentialed requests and CSRF header attachment.
 

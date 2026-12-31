@@ -16,3 +16,5 @@ button, .button-link { justify-self: start; padding: .6rem .9rem; border: 1px so
 .alert { padding: .75rem; border-radius: .5rem; }
 .error { color: #b42318; background: #fef3f2; }
 .success { color: #067647; background: #ecfdf3; }
+
+.calendar-create { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; }

@@ -24,6 +24,7 @@ describe("PrivacySettingsPage", () => {
             email: "owner@example.test", emailVerifiedAt: "2026-12-01T00:00:00.000Z",
             daysBefore: [7, 1], timezone: "Europe/Warsaw", enabled: true
         });
+        http.expectOne("api/calendar/feeds").flush([]);
         fixture.detectChanges();
     });
 
@@ -52,6 +53,34 @@ describe("PrivacySettingsPage", () => {
             daysBefore: [7, 1], timezone: "Europe/Warsaw", enabled: true,
             verificationRequired: false
         });
+    });
+
+    it("creates and revokes a private calendar feed", () => {
+        const createButton = Array.from(
+            fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
+        ).find(item => item.textContent?.includes("Create calendar feed"));
+        if (!createButton) throw new Error("Create calendar feed button not found");
+        createButton.click();
+        const create = http.expectOne("api/calendar/feeds");
+        expect(create.request.method).toBe("POST");
+        expect(create.request.body).toEqual({ expiresInDays: 30 });
+        create.flush({
+            id: 5, expiresAt: "2027-01-30T00:00:00.000Z",
+            path: "/api/calendar/private-token.ics", url: "https://app.example.test/api/calendar/private-token.ics", token: "private-token"
+        });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain("/api/calendar/private-token.ics");
+
+        const revokeButton = Array.from(
+            fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
+        ).find(item => item.textContent?.trim() === "Revoke");
+        if (!revokeButton) throw new Error("Revoke calendar feed button not found");
+        revokeButton.click();
+        const revoke = http.expectOne("api/calendar/feeds/5");
+        expect(revoke.request.method).toBe("DELETE");
+        revoke.flush(null);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain("Revoked");
     });
 
     it("requires explicit confirmation and sends the current password for deletion", () => {

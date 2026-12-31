@@ -35,6 +35,7 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Email verification and owner-configured reminders through a retryable webhook outbox.
 - Expiring, revocable read-only pet summaries; share tokens are stored only as hashes.
 - Authenticated JSON account export and password-confirmed account deletion.
+- Private iCalendar subscriptions for upcoming care due dates, with expiring and revocable feed tokens.
 - Login/registration form and sign-in/sign-out navigation.
 - HTTP interceptor that sends cookies and CSRF proof for state-changing API requests.
 - MFA challenge step during sign-in.
@@ -178,6 +179,10 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | POST | /pets/:id/share-links | Authenticated + CSRF + rate-limited | Create a read-only summary link that expires within 30 days |
 | DELETE | /pets/:id/share-links/:linkId | Authenticated + CSRF | Revoke a share link |
 | GET | /shared/:token | Public, rate-limited | Read a limited pet summary using an expiring share token |
+| GET | /calendar/feeds | Authenticated | List private calendar feed metadata without tokens |
+| POST | /calendar/feeds | Authenticated + CSRF + rate-limited | Create a private iCalendar feed (1–90 days, 30 by default) |
+| DELETE | /calendar/feeds/:id | Authenticated + CSRF | Revoke a calendar feed |
+| GET | /calendar/:token.ics | Public, rate-limited | Download upcoming care due dates as an RFC 5545 iCalendar feed |
 | GET | /persons | Authenticated | List the caller's people; admins can list all |
 | GET | /persons/export.csv | Authenticated | Export the caller's people as safe CSV |
 | POST | /persons | Authenticated + CSRF | Create a person owned by the caller |
@@ -283,12 +288,23 @@ The database contains:
 - reminders: deduplicated reminder instances for a care record and due date.
 - email_outbox: queued verification and reminder messages with retry state and idempotency keys.
 - share_links: hashed, expiring, revocable tokens for read-only pet summaries.
+- calendar_feeds: hashed, expiring, revocable tokens for read-only iCalendar subscriptions.
 
 Foreign keys are enabled. Deleting a person cascades to that person's structured pet records. The legacy people.pet text field remains for compatibility with the original project and is not the source of structured pet records.
 
 At startup, if the old animals table exists, its records are migrated to pets inside a transaction. The migration checks for missing person owners before copying. If orphaned records are found, the transaction rolls back and the original animals table remains intact so the data can be repaired instead of silently discarded.
 
 The better-sqlite3 adapter preserves the route layer's promise-shaped get, all, run and exec interface, but the underlying SQLite operations are synchronous. Keep queries short; this is suitable for a small learning application, not a high-concurrency database workload.
+
+### Pet care records (Phase 1)
+
+Pet profiles support an optional ISO birth date, an explicit estimated-date flag, sex, neuter status, microchip number, colour, lifecycle status and notes. Microchip numbers are unique per account when supplied. Existing integer pet ages are retained for backward compatibility: an age such as "4" does not contain enough information to infer a reliable birth date, so the migration never invents one. The legacy `people.pet` text field is also retained because its contents cannot be safely converted into species-specific pet records automatically.
+
+Health records are owner-entered events: vaccination, deworming, flea/tick treatment, medication, vet visit, surgery, test or other. Each record stores the performed date, optional next-due date and repeat interval, optional provider/person reference, batch or dose, cost in minor currency units, and notes. The application does not prescribe schedules or provide veterinary advice.
+
+Weights are stored as positive integer grams with one entry per pet per calendar date. Pet deletion cascades to its health records and weights. All new endpoints enforce the existing account ownership boundary and emit audit events for mutations.
+
+Dates are date-only ISO values (`YYYY-MM-DD`); the server rejects invalid calendar dates and dates in the future for performed events and weight measurements. Costs use integer minor currency units to avoid floating-point rounding.
 
 ### Care dashboard (Phase 2)
 
@@ -317,7 +333,7 @@ Marking a repeating care record complete is transactional: the source record is 
 
 **Retention**
 - Expired verification tokens are cleared by the worker.
-- Expired or revoked share-link metadata is removed 30 days after its expiry/revocation time.
+- Expired or revoked share-link and calendar-feed metadata is removed 30 days after its expiry/revocation time.
 - Sent/failed outbox messages are retained for 90 days.
 - Completed reminders and audit events are retained for 365 days.
 - Pending messages and reminders are not removed by these retention jobs.
@@ -339,15 +355,16 @@ unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
 - Create an online SQLite backup with `npm run backup -- /data/backups/app.sqlite3`. Restore only to a new file with `npm run restore -- /data/backups/app.sqlite3 /data/app-restored.sqlite3`; stop the application first, check the restored database and then point `DATABASE_PATH` at the new file.
 - Protect backups as sensitive data and rehearse restore procedures before relying on them.
 
-### Pet care records (Phase 1)
+### Optional expansion (Phase 4)
 
-Pet profiles support an optional ISO birth date, an explicit estimated-date flag, sex, neuter status, microchip number, colour, lifecycle status and notes. Microchip numbers are unique per account when supplied. Existing integer pet ages are retained for backward compatibility: an age such as "4" does not contain enough information to infer a reliable birth date, so the migration never invents one. The legacy `people.pet` text field is also retained because its contents cannot be safely converted into species-specific pet records automatically.
+**Private iCalendar subscriptions**
+- An authenticated user can create a feed URL with a 256-bit random token; only the SHA-256 hash is stored.
+- Feed tokens expire after 1–90 days (30 by default), can be revoked, and are rate-limited on public access. Feed paths are redacted from request logs. Treat the URL as a bearer secret; revoke it immediately if it is exposed.
+- ICS output contains upcoming incomplete care due dates for the account's pets. It omits owner identity, private notes and costs, uses RFC 5545 text escaping and 75-octet line folding, and is sent with `Cache-Control: no-store`.
+- Feed metadata is included in account export and is removed with account deletion or by the retention worker.
 
-Health records are owner-entered events: vaccination, deworming, flea/tick treatment, medication, vet visit, surgery, test or other. Each record stores the performed date, optional next-due date and repeat interval, optional provider/person reference, batch or dose, cost in minor currency units, and notes. The application does not prescribe schedules or provide veterinary advice.
-
-Weights are stored as positive integer grams with one entry per pet per calendar date. Pet deletion cascades to its health records and weights. All new endpoints enforce the existing account ownership boundary and emit audit events for mutations.
-
-Dates are date-only ISO values (`YYYY-MM-DD`); the server rejects invalid calendar dates and dates in the future for performed events and weight measurements. Costs use integer minor currency units to avoid floating-point rounding.
+**Deliberate deferrals**
+- Household/editor/viewer membership, medication-dose scheduling and document uploads are not included in this optional phase. They require separate access-control, scheduling and file-storage threat reviews rather than being added as untested convenience features.
 
 ## Tests and builds
 

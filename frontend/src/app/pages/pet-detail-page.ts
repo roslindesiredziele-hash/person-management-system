@@ -189,6 +189,11 @@ export class PetDetailPage {
         });
     }
 
+    protected shareLinkStatus(link: PetShareLink): string {
+        if (link.revokedAt) return "Revoked";
+        return Date.parse(link.expiresAt) <= Date.now() ? "Expired" : "Active";
+    }
+
     protected revokeShareLink(link: PetShareLink): void {
         this.shareBusy.set(true);
         this.shareApi.revoke(this.petId, link.id).subscribe({
