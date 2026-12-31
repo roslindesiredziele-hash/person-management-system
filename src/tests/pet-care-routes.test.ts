@@ -37,6 +37,47 @@ const validRecord = {
     notes: "No adverse reaction",
 };
 
+describe("pet profiles", () => {
+    it("reads and updates profile fields", async () => {
+        const updated = await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({
+            birthDate: "2020-05-10",
+            birthDateEstimated: true,
+            sex: "female",
+            neutered: true,
+            microchipNumber: "985112000123456",
+            colour: "Black and white",
+            status: "active",
+            notes: "Friendly pet",
+        });
+        expect(updated.status).toBe(200);
+        expect(updated.body).toMatchObject({
+            id: petId, birthDate: "2020-05-10", birthDateEstimated: true,
+            sex: "female", neutered: true, microchipNumber: "985112000123456",
+            colour: "Black and white", status: "active", notes: "Friendly pet"
+        });
+        const read = await request(app).get(`/api/pets/${petId}/profile`).set(auth);
+        expect(read.status).toBe(200);
+        expect(read.body.birthDate).toBe("2020-05-10");
+    });
+
+    it("rejects invalid profile dates and enum values", async () => {
+        expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ birthDate: "2020-02-30" })).status).toBe(400);
+        expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ birthDate: "2999-01-01" })).status).toBe(400);
+        expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ sex: "other" })).status).toBe(400);
+        expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ status: "unknown" })).status).toBe(400);
+        expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ neutered: "yes" })).status).toBe(400);
+    });
+
+    it("enforces microchip uniqueness within an account", async () => {
+        const second = await request(app).post("/api/pets").set(auth).send({
+            name: "Milo", species: "cat", ownerId
+        });
+        const profile = { microchipNumber: "985112000123456" };
+        expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send(profile)).status).toBe(200);
+        expect((await request(app).put(`/api/pets/${second.body.id}/profile`).set(auth).send(profile)).status).toBe(409);
+    });
+});
+
 describe("pet health records", () => {
     it("creates, lists, updates and deletes a record", async () => {
         const created = await request(app).post(`/api/pets/${petId}/records`).set(auth).send(validRecord);
