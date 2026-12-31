@@ -126,10 +126,10 @@ it("preserves account data when deletion would cascade-delete another account's 
         measuredOn: "2026-01-01", weightGrams: 12000
     });
 
-    await authHeader("foreign_account_pet_owner_for_delete_test");
+    await authHeader("foreign_pet_owner_del");
     const foreign = await db.get<{ id: number }>(
         "SELECT id FROM users WHERE username = ?",
-        "foreign_account_pet_owner_for_delete_test"
+        "foreign_pet_owner_del"
     );
     const foreignPet = await db.get<{ id: number }>(
         `INSERT INTO pets (name, species, owner_id, created_by)
