@@ -228,13 +228,23 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
 
 authRouter.post('/mfa/setup', requireAuth, async (req: Request, res: Response) => {
     const user = res.locals.user as { id: number; username: string };
-    const current = await db.get<{ mfa_enabled: number }>("SELECT mfa_enabled FROM users WHERE id = ?", user.id);
+    const current = await db.get<{ mfa_enabled: number; mfa_secret_enc: string | null }>(
+        "SELECT mfa_enabled, mfa_secret_enc FROM users WHERE id = ?", user.id
+    );
     if (current?.mfa_enabled === 1) {
         res.status(409).json({ error: "MFA is already enabled" });
         return;
     }
     const secret = createTotpSecret();
-    await db.run("UPDATE users SET mfa_secret_enc = ?, mfa_last_counter = NULL WHERE id = ?", [encryptTotpSecret(secret), user.id]);
+    const encryptedSecret = encryptTotpSecret(secret);
+    const setup = await db.run(
+        "UPDATE users SET mfa_secret_enc = ?, mfa_last_counter = NULL WHERE id = ? AND mfa_enabled = 0 AND mfa_secret_enc IS ?",
+        [encryptedSecret, user.id, current?.mfa_secret_enc ?? null]
+    );
+    if (setup.changes !== 1) {
+        res.status(409).json({ error: "MFA setup changed; start setup again" });
+        return;
+    }
     await writeAuditLog(user.id, "auth.mfa_setup_started", "user", user.id, {}, req.ip ?? null);
     const label = encodeURIComponent(`Person Management System:${user.username}`);
     res.json({
@@ -262,10 +272,14 @@ authRouter.post('/mfa/enable', requireAuth, async (req: Request, res: Response) 
     }
     const recoveryCodes = generateRecoveryCodes();
     const hashes = recoveryCodes.map(hashRecoveryCode);
-    await db.run(
-        "UPDATE users SET mfa_enabled = 1, mfa_recovery_hashes = ?, mfa_last_counter = ?, token_version = token_version + 1 WHERE id = ?",
-        [JSON.stringify(hashes), matchedCounter, user.id]
+    const enabled = await db.run(
+        "UPDATE users SET mfa_enabled = 1, mfa_recovery_hashes = ?, mfa_last_counter = ?, token_version = token_version + 1 WHERE id = ? AND mfa_enabled = 0 AND mfa_secret_enc = ?",
+        [JSON.stringify(hashes), matchedCounter, user.id, row.mfa_secret_enc]
     );
+    if (enabled.changes !== 1) {
+        res.status(409).json({ error: "MFA setup changed or is already enabled" });
+        return;
+    }
     await writeAuditLog(user.id, "auth.mfa_enabled", "user", user.id, {}, req.ip ?? null);
     clearSessionCookies(res);
     res.json({ recoveryCodes });
