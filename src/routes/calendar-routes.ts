@@ -130,6 +130,7 @@ publicCalendarRouter.get("/:token.ics", async (req: Request, res: Response) => {
     );
     if (!feed) { res.status(404).json({ error: "Calendar feed not found" }); return; }
 
+    // Care due dates are date-only values; do not shift them through a local timezone.
     const today = new Date().toISOString().slice(0, 10);
     const through = addCalendarDays(today, 365);
     const records = await db.all<{
