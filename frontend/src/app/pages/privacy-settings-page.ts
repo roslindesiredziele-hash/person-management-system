@@ -1,0 +1,105 @@
+import { HttpErrorResponse } from "@angular/common/http";
+import { Component, inject, signal } from "@angular/core";
+import { FormsModule } from "@angular/forms";
+import { Router } from "@angular/router";
+import { AuthService } from "../services/auth-service";
+import { NotificationSettingsService } from "../services/notification-settings-service";
+
+@Component({
+    selector: "app-privacy-settings-page",
+    standalone: true,
+    imports: [FormsModule],
+    templateUrl: "./privacy-settings-page.html",
+    styleUrl: "./privacy-settings-page.css",
+})
+export class PrivacySettingsPage {
+    private readonly service = inject(NotificationSettingsService);
+    private readonly auth = inject(AuthService);
+    private readonly router = inject(Router);
+
+    protected readonly loading = signal(true);
+    protected readonly busy = signal(false);
+    protected readonly errorMessage = signal("");
+    protected readonly successMessage = signal("");
+    protected readonly emailVerifiedAt = signal<string | null>(null);
+    protected email = "";
+    protected daysBeforeText = "7,1";
+    protected timezone = "UTC";
+    protected enabled = false;
+    protected deletePassword = "";
+    protected confirmDeletion = false;
+
+    constructor() {
+        this.service.get().subscribe({
+            next: settings => {
+                this.email = settings.email ?? "";
+                this.daysBeforeText = settings.daysBefore.join(",");
+                this.timezone = settings.timezone;
+                this.enabled = settings.enabled;
+                this.emailVerifiedAt.set(settings.emailVerifiedAt);
+                this.loading.set(false);
+            },
+            error: failure => {
+                this.loading.set(false);
+                this.fail("load notification settings", failure);
+            },
+        });
+    }
+
+    protected saveSettings(): void {
+        const daysBefore = this.daysBeforeText.split(",").map(value => Number(value.trim()));
+        if (!this.email.trim() || !this.timezone.trim() ||
+            daysBefore.length < 1 || daysBefore.length > 5 ||
+            daysBefore.some(value => !Number.isSafeInteger(value) || value < 1 || value > 90) ||
+            new Set(daysBefore).size !== daysBefore.length) {
+            this.errorMessage.set("Enter a valid email, IANA timezone and 1–5 unique reminder days (1–90).");
+            return;
+        }
+        this.busy.set(true);
+        this.clearMessages();
+        this.service.update({
+            email: this.email,
+            emailVerifiedAt: this.emailVerifiedAt(),
+            daysBefore,
+            timezone: this.timezone,
+            enabled: this.enabled,
+        }).subscribe({
+            next: result => {
+                this.emailVerifiedAt.set(result.emailVerifiedAt);
+                this.busy.set(false);
+                this.successMessage.set(result.verificationRequired
+                    ? "Check your email and confirm the new address before reminders can be sent."
+                    : "Notification settings saved.");
+            },
+            error: failure => this.fail("save notification settings", failure),
+        });
+    }
+
+    protected deleteAccount(): void {
+        if (!this.confirmDeletion || !this.deletePassword) {
+            this.errorMessage.set("Confirm the deletion and enter your current password.");
+            return;
+        }
+        this.busy.set(true);
+        this.clearMessages();
+        this.service.deleteAccount(this.deletePassword).subscribe({
+            next: () => {
+                this.auth.clearLocalSession();
+                void this.router.navigate(["/login"]);
+            },
+            error: failure => this.fail("delete account", failure),
+        });
+    }
+
+    private clearMessages(): void {
+        this.errorMessage.set("");
+        this.successMessage.set("");
+    }
+
+    private fail(action: string, failure: HttpErrorResponse): void {
+        this.busy.set(false);
+        this.errorMessage.set(failure.error?.error
+            ? `Unable to ${action}: ${failure.error.error}.`
+            : `Unable to ${action}. Please try again.`);
+    }
+}
