@@ -58,6 +58,8 @@ describe("pet profiles", () => {
         const read = await request(app).get(`/api/pets/${petId}/profile`).set(auth);
         expect(read.status).toBe(200);
         expect(read.body.birthDate).toBe("2020-05-10");
+        expect(read.body.birthDateEstimated).toBe(true);
+        expect(read.body.neutered).toBe(true);
     });
 
     it("rejects invalid profile dates and enum values", async () => {
@@ -66,6 +68,8 @@ describe("pet profiles", () => {
         expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ sex: "other" })).status).toBe(400);
         expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ status: "unknown" })).status).toBe(400);
         expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ neutered: "yes" })).status).toBe(400);
+        expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ birthDateEstimated: true })).status).toBe(400);
+        expect((await request(app).put(`/api/pets/${petId}/profile`).set(auth).send({ notes: "n".repeat(5001) })).status).toBe(400);
     });
 
     it("enforces microchip uniqueness within an account", async () => {
@@ -106,6 +110,14 @@ describe("pet health records", () => {
         expect((await request(app).post(`/api/pets/${petId}/records`).set(auth).send({ ...validRecord, nextDueOn: "2025-01-01" })).status).toBe(400);
         expect((await request(app).post(`/api/pets/${petId}/records`).set(auth).send({ ...validRecord, costCents: -1 })).status).toBe(400);
         expect((await request(app).post(`/api/pets/${petId}/records`).set(auth).send({ ...validRecord, repeatEveryDays: 0 })).status).toBe(400);
+    });
+
+    it("requires authentication for profile, care record and weight endpoints", async () => {
+        expect((await request(app).get(`/api/pets/${petId}/profile`)).status).toBe(401);
+        expect((await request(app).post(`/api/pets/${petId}/records`).send(validRecord)).status).toBe(401);
+        expect((await request(app).post(`/api/pets/${petId}/weights`).send({
+            measuredOn: "2026-01-01", weightGrams: 10000
+        })).status).toBe(401);
     });
 
     it("does not expose another account's pet or its records", async () => {
