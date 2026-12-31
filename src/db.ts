@@ -367,4 +367,79 @@ export async function migrateCareDashboardSchema(
 
 await migrateCareDashboardSchema();
 
+/** Adds account privacy, expiring sharing and notification outbox tables. */
+export async function migrateOperationsPrivacySchema(
+    database: DatabaseConnection = db
+): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS notification_settings (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                email TEXT NOT NULL,
+                email_verified_at TEXT,
+                verification_token_hash TEXT,
+                verification_expires_at TEXT,
+                days_before TEXT NOT NULL DEFAULT '[7,1]',
+                timezone TEXT NOT NULL DEFAULT 'UTC',
+                enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                health_record_id INTEGER NOT NULL REFERENCES health_records(id) ON DELETE CASCADE,
+                due_on TEXT NOT NULL,
+                remind_on TEXT NOT NULL,
+                channel TEXT NOT NULL DEFAULT 'email' CHECK (channel = 'email'),
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'done', 'dismissed')),
+                sent_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE (health_record_id, due_on, remind_on, channel)
+            );
+            CREATE INDEX IF NOT EXISTS idx_reminders_user_status ON reminders(user_id, status, remind_on);
+
+            CREATE TABLE IF NOT EXISTS email_outbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                to_address TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                body TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sending', 'sent', 'failed')),
+                attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+                next_attempt_at TEXT NOT NULL DEFAULT (datetime('now')),
+                last_error TEXT,
+                requires_verified INTEGER NOT NULL DEFAULT 1 CHECK (requires_verified IN (0, 1)),
+                idempotency_key TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                sent_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_email_outbox_pending ON email_outbox(status, next_attempt_at);
+
+            CREATE TABLE IF NOT EXISTS share_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                scope TEXT NOT NULL DEFAULT 'summary' CHECK (scope = 'summary'),
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_share_links_pet ON share_links(pet_id, created_by);
+            CREATE INDEX IF NOT EXISTS idx_share_links_expiry ON share_links(expires_at);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+
+await migrateOperationsPrivacySchema();
+
+
 
