@@ -22,6 +22,7 @@ The browser is treated as untrusted. API authorization is enforced by the backen
 - JSON request bodies are limited to 16 KiB and oversized bodies return JSON 413 errors. Unknown API routes return JSON 404 responses. Static dotfiles are denied. Development binds to loopback by default; production binds to all interfaces unless `HOST` is set.
 - CSV output neutralizes spreadsheet formula prefixes. Security headers and content-security policies are applied by Express.
 - Legacy data migration is transactional and refuses to silently discard rows with missing owners.
+- Pet profile, health-record and weight endpoints first verify access to the parent pet. Child records follow the pet's current account ownership after an administrator transfer; their `created_by` field remains an audit attribution. Microchip values are unique per account. Date-only inputs are calendar-validated and future performed/measurement dates are rejected.
 
 ## Automated attack-oriented coverage
 
@@ -34,6 +35,7 @@ The test suites exercise representative cases for:
 - Invalid IDs, unsafe sort keys, invalid pagination, SQL LIKE wildcard escaping, malformed search input, malformed JSON and oversized JSON bodies.
 - Oversized text fields, control characters, bidi formatting controls and unpaired Unicode surrogates.
 - CSV formula injection, migration rollback and API error responses.
+- Pet-care input validation, parent-pet ownership isolation, profile uniqueness, date bounds, weight constraints and cascade deletion of care history.
 - Frontend cookie restoration, credentialed requests and CSRF header attachment.
 
 CI runs backend and frontend tests and builds, plus dependency audits at the configured severity threshold.
@@ -54,7 +56,7 @@ Audit events include actor, action, entity identifiers, timestamp and request IP
 - Do not enable Express `trust proxy` unless the trusted proxy chain is explicitly configured; client IP handling affects rate limiting and audit metadata.
 - SQLite operations use better-sqlite3 synchronously on the Node.js event loop. Keep the workload small, queries bounded and the database on reliable local storage. Multiple hosts with separate SQLite files do not share rate-limit state.
 - Back up `MFA_ENCRYPTION_KEY` securely. Losing it makes enrolled TOTP secrets unreadable.
-- Protect the database and backups as sensitive data. The application does not currently provide account-wide export/deletion or a tested production backup/restore workflow.
+- Protect the database and backups as sensitive data. Pet notes and care history can contain personal details; collect only what is needed and restrict access. Account-wide export/deletion and a tested production backup/restore workflow are still pending later phases.
 - No claim is made that every possible attack has been tested. Manual penetration testing, production configuration review, infrastructure review and independent security assessment remain outside automated CI.
 
 ## Recommended pre-deployment checks
