@@ -28,6 +28,26 @@
     }
   </div>
 
+  <div class="form-group">
+    <label for="contact-role">Contact role</label>
+    <select id="contact-role" formControlName="contactRole">
+      <option value="owner">Owner</option>
+      <option value="vet">Veterinarian</option>
+      <option value="sitter">Pet sitter</option>
+      <option value="emergency">Emergency contact</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="contact-phone">Phone (optional)</label>
+    <input id="contact-phone" type="tel" formControlName="phone" maxlength="32">
+  </div>
+
+  <div class="form-group">
+    <label for="contact-email">Email (optional)</label>
+    <input id="contact-email" type="email" formControlName="email" maxlength="254">
+  </div>
+
   @if (errorMessage) {
     <p role="alert">{{ errorMessage }}</p>
   }
