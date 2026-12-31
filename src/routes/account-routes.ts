@@ -85,7 +85,7 @@ accountRouter.get("/export", rateLimit(10, 60 * 60 * 1000, "account-export"), as
     });
 });
 
-accountRouter.delete("/", async (req: Request, res: Response) => {
+accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const password = req.body?.password;
     if (typeof password !== "string" || password.length < 1 || password.length > 128) {
