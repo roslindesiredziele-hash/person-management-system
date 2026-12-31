@@ -33,7 +33,7 @@ function publicUrl(path: string): string {
     return new URL(path, origin).toString();
 }
 
-function escapeIcsText(value: string): string {
+export function escapeIcsText(value: string): string {
     return value
         .replace(/\\/g, "\\\\")
         .replace(/\r\n|\r|\n/g, "\\n")
@@ -42,7 +42,7 @@ function escapeIcsText(value: string): string {
 }
 
 /** Fold content lines to the RFC 5545 75-octet limit without splitting Unicode code points. */
-function foldIcsLine(line: string): string {
+export function foldIcsLine(line: string): string {
     const encoder = new TextEncoder();
     const parts: string[] = [];
     let current = "";
