@@ -162,7 +162,7 @@ function parsePetProfile(raw: unknown): { ok: true; value: PetProfileInput } | {
 async function visiblePet(petId: number, user: SessionUser): Promise<boolean> {
     const row = await db.get<{ id: number }>(
         "SELECT id FROM pets WHERE id = ? AND (created_by = ? OR ? = 'admin')",
-        [petId]
+        [petId, user.id, user.role]
     );
     return Boolean(row);
 }
@@ -245,7 +245,7 @@ petCareRouter.get("/:petId/records", async (req: Request, res: Response) => {
                 cost_cents AS costCents, notes, created_at AS createdAt
          FROM health_records WHERE pet_id = ?
          ORDER BY performed_on DESC, id DESC`,
-        [petId, user.id, user.role]
+        [petId]
     );
     res.json(records);
 });
@@ -323,7 +323,7 @@ petCareRouter.get("/:petId/weights", async (req: Request, res: Response) => {
         `SELECT id, pet_id AS petId, measured_on AS measuredOn, weight_grams AS weightGrams
          FROM weights WHERE pet_id = ?
          ORDER BY measured_on ASC, id ASC`,
-        [petId, user.id, user.role]
+        [petId]
     );
     res.json(rows);
 });
