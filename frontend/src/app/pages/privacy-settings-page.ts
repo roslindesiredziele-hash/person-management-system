@@ -3,6 +3,8 @@ import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { Router } from "@angular/router";
 import { AuthService } from "../services/auth-service";
+import { CalendarFeed, CreatedCalendarFeed } from "../models/calendar-feed";
+import { CalendarFeedService } from "../services/calendar-feed-service";
 import { NotificationSettingsService } from "../services/notification-settings-service";
 
 @Component({
@@ -15,6 +17,7 @@ import { NotificationSettingsService } from "../services/notification-settings-s
 export class PrivacySettingsPage {
     private readonly service = inject(NotificationSettingsService);
     private readonly auth = inject(AuthService);
+    private readonly calendarApi = inject(CalendarFeedService);
     private readonly router = inject(Router);
 
     protected readonly loading = signal(true);
@@ -22,6 +25,10 @@ export class PrivacySettingsPage {
     protected readonly errorMessage = signal("");
     protected readonly successMessage = signal("");
     protected readonly emailVerifiedAt = signal<string | null>(null);
+    protected readonly calendarFeeds = signal<CalendarFeed[]>([]);
+    protected readonly newCalendarFeed = signal<CreatedCalendarFeed | null>(null);
+    protected readonly calendarBusy = signal(false);
+    protected calendarExpiryDays = 30;
     protected email = "";
     protected daysBeforeText = "7,1";
     protected timezone = "UTC";
@@ -43,6 +50,41 @@ export class PrivacySettingsPage {
                 this.loading.set(false);
                 this.fail("load notification settings", failure);
             },
+        });
+        this.calendarApi.list().subscribe({
+            next: feeds => this.calendarFeeds.set(feeds),
+            error: failure => this.fail("load calendar feeds", failure),
+        });
+    }
+
+    protected createCalendarFeed(): void {
+        this.calendarBusy.set(true);
+        this.clearMessages();
+        this.calendarApi.create(this.calendarExpiryDays).subscribe({
+            next: feed => {
+                this.newCalendarFeed.set(feed);
+                this.calendarFeeds.update(items => [{
+                    id: feed.id, expiresAt: feed.expiresAt, revokedAt: null,
+                    lastUsedAt: null, createdAt: new Date().toISOString()
+                }, ...items]);
+                this.calendarBusy.set(false);
+                this.successMessage.set("Calendar feed created. Copy the private URL now; its token is shown only once.");
+            },
+            error: failure => this.fail("create calendar feed", failure),
+        });
+    }
+
+    protected revokeCalendarFeed(feed: CalendarFeed): void {
+        this.calendarBusy.set(true);
+        this.calendarApi.revoke(feed.id).subscribe({
+            next: () => {
+                this.calendarFeeds.update(items => items.map(item =>
+                    item.id === feed.id ? { ...item, revokedAt: new Date().toISOString() } : item
+                ));
+                this.calendarBusy.set(false);
+                this.successMessage.set("Calendar feed revoked.");
+            },
+            error: failure => this.fail("revoke calendar feed", failure),
         });
     }
 
@@ -98,6 +140,7 @@ export class PrivacySettingsPage {
 
     private fail(action: string, failure: HttpErrorResponse): void {
         this.busy.set(false);
+        this.calendarBusy.set(false);
         this.errorMessage.set(failure.error?.error
             ? `Unable to ${action}: ${failure.error.error}.`
             : `Unable to ${action}. Please try again.`);
