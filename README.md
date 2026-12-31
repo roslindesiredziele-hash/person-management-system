@@ -21,6 +21,10 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Filtering, sorting and pagination for people and pets.
 - SQLite foreign-key enforcement and cascading pet deletion when a person is deleted.
 - Transactional migration of the legacy animals table into pets.
+- Pet profiles with optional birth date, estimated-date flag, sex, neuter status, account-unique microchip number, colour, lifecycle status and notes.
+- Owner and contact records with owner, veterinarian, sitter or emergency-contact roles and optional phone/email details.
+- Per-pet health records for vaccinations, deworming, flea/tick treatment, medication, vet visits, surgery, tests and other events.
+- Per-pet weight history stored as integer grams, with one measurement per pet per date.
 - JSON error handling and a health endpoint.
 
 ### Angular frontend
@@ -29,6 +33,7 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Account-scoped add, edit and delete controls.
 - People search, age filters, pet filters, sorting and pagination.
 - Pet search, species and owner filters, sorting and pagination.
+- Pet profile fields and dedicated care-history pages with health record and weight entry.
 - Login/registration form and sign-in/sign-out navigation.
 - HTTP interceptor that sends cookies and CSRF proof for state-changing API requests.
 - MFA challenge step during sign-in.
@@ -171,6 +176,13 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | GET | /pets/species | Authenticated | List species visible to the caller |
 | POST | /pets | Authenticated + CSRF | Create a pet owned by the caller, linked to a visible person |
 | GET | /pets/:id | Authenticated | Read an owned pet or any pet as admin |
+| GET | /pets/:petId/records | Authenticated | List the visible pet's health records |
+| POST | /pets/:petId/records | Authenticated + CSRF | Add a care event to a visible pet |
+| PUT | /pets/:petId/records/:recordId | Authenticated + CSRF | Update a care event on a visible pet |
+| DELETE | /pets/:petId/records/:recordId | Authenticated + CSRF | Delete a care event on a visible pet |
+| GET | /pets/:petId/weights | Authenticated | List the pet's weight history |
+| POST | /pets/:petId/weights | Authenticated + CSRF | Add a dated weight measurement |
+| DELETE | /pets/:petId/weights/:weightId | Authenticated + CSRF | Delete a weight measurement |
 | PUT | /pets/:id | Authenticated + CSRF | Update an owned pet or any pet as admin |
 | DELETE | /pets/:id | Authenticated + CSRF | Delete an owned pet or any pet as admin |
 | PATCH | /pets/:id/ownership | Administrator + CSRF | Explicitly transfer a pet record |
@@ -233,21 +245,31 @@ Example pet payload:
   "name": "Babbage",
   "species": "dog",
   "breed": "Spaniel",
-  "age": 4,
-  "ownerId": 1
+  "age": null,
+  "ownerId": 1,
+  "birthDate": "2021-06-15",
+  "birthDateEstimated": false,
+  "sex": "unknown",
+  "neutered": null,
+  "microchipNumber": null,
+  "colour": "Black",
+  "status": "active",
+  "notes": null
 }
 ~~~
 
-Person age must be an integer from 0 to 130. Pet age is optional and, when provided, must be an integer from 0 to 100. Person name and surname, and pet name, species and owner, are required. Text fields are trimmed and bounded: person name/surname and pet name/breed (1–100 characters), pet species (1–50), and legacy person pet description (1–100). Search queries are limited to 200 Unicode code points. Control characters, bidi formatting controls and unpaired surrogates are rejected.
+Person age must be an integer from 0 to 130. Pet legacy age is optional and, when provided without a birth date, must be an integer from 0 to 100. New profiles should use an actual birth date when known; an estimated date must be explicitly marked. Existing age values are retained as legacy values and are never converted into invented birth dates. Pet sex is female, male or unknown; neuter status is yes, no or not recorded; lifecycle status is active, deceased or rehomed. Microchip numbers are unique within an account. Person name and surname, and pet name, species and owner, are required. Text fields are trimmed and bounded: person name/surname and pet name/breed (1–100 characters), pet species (1–50), and legacy person pet description (1–100). Search queries are limited to 200 Unicode code points. Control characters, bidi formatting controls and unpaired surrogates are rejected.
 
 ## Database design and migration
 
 The database contains:
-- people: person records, including the legacy free-text pet field.
+- people: owner/contact records, including a contact role, optional phone/email and the legacy free-text pet field.
 - users: unique case-insensitive usernames and password hashes.
-- pets: structured pet records linked to people.id by a foreign key.
+- pets: structured pet profiles linked to people.id by a foreign key. Legacy age is retained until a real birth date is supplied.
+- health_records: dated care events linked to pets, with optional due date, repeat interval, provider, batch/dose, cost and notes.
+- weights: integer-gram measurements linked to pets, unique per pet and measurement date.
 
-Foreign keys are enabled. Deleting a person cascades to that person's structured pet records. The legacy people.pet text field remains for compatibility with the original project and is not the source of structured pet records.
+Foreign keys are enabled. Deleting a person cascades to that person's structured pet records. The legacy people.pet text field remains for compatibility with the original project and is not the source of structured pet records. Existing pet age values are retained as legacy age because an integer age does not contain enough information to derive a real birth date. Health records and weights cascade when their pet is deleted. A provider reference is cleared if its contact record is deleted.
 
 At startup, if the old animals table exists, its records are migrated to pets inside a transaction. The migration checks for missing person owners before copying. If orphaned records are found, the transaction rolls back and the original animals table remains intact so the data can be repaired instead of silently discarded.
 
