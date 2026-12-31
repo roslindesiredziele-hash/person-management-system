@@ -15,6 +15,14 @@ interface PetDraft {
   breed: string;
   age: number | null;
   ownerId: number | null;
+  birthDate: string;
+  birthDateEstimated: boolean;
+  sex: 'female' | 'male' | 'unknown' | '';
+  neutered: boolean | null;
+  microchipNumber: string;
+  colour: string;
+  status: 'active' | 'deceased' | 'rehomed';
+  notes: string;
 }
 
 @Component({
@@ -133,6 +141,14 @@ export class PetTab {
       breed: pet.breed ?? '',
       age: pet.age ?? null,
       ownerId: pet.ownerId,
+      birthDate: pet.birthDate ?? '',
+      birthDateEstimated: pet.birthDateEstimated === 1,
+      sex: pet.sex ?? '',
+      neutered: pet.neutered === null || pet.neutered === undefined ? null : pet.neutered === 1,
+      microchipNumber: pet.microchipNumber ?? '',
+      colour: pet.colour ?? '',
+      status: pet.status ?? 'active',
+      notes: pet.notes ?? '',
     };
     this.errorMessage.set('');
   }
@@ -184,7 +200,11 @@ export class PetTab {
   }
 
   private blank(): PetDraft {
-    return { name: '', species: '', breed: '', age: null, ownerId: null };
+    return {
+      name: '', species: '', breed: '', age: null, ownerId: null,
+      birthDate: '', birthDateEstimated: false, sex: '', neutered: null,
+      microchipNumber: '', colour: '', status: 'active', notes: ''
+    };
   }
 
   private validate(draft: PetDraft): string {
@@ -194,9 +214,16 @@ export class PetTab {
     if (draft.ownerId === null) {
       return 'Choose an owner.';
     }
-    if (draft.age !== null && (!Number.isInteger(draft.age) || draft.age < 0 || draft.age > 100)) {
+    if (draft.age !== null && draft.birthDate === '' && (!Number.isInteger(draft.age) || draft.age < 0 || draft.age > 100)) {
       return 'Age must be a whole number between 0 and 100.';
     }
+    if (draft.birthDate && (draft.birthDate > new Date().toISOString().slice(0, 10) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(draft.birthDate))) {
+      return 'Enter a valid birth date that is not in the future.';
+    }
+    if (draft.microchipNumber.length > 64 || (draft.microchipNumber && !/^[A-Za-z0-9 -]+$/.test(draft.microchipNumber))) {
+      return 'Microchip number must contain only letters, digits, spaces or hyphens (maximum 64 characters).';
+    }
+    if (draft.colour.length > 100 || draft.notes.length > 2000) return 'Colour or notes exceed the allowed length.';
     return '';
   }
 
@@ -205,8 +232,16 @@ export class PetTab {
       name: draft.name.trim(),
       species: draft.species.trim(),
       breed: draft.breed.trim() || null,
-      age: draft.age,
+      age: draft.birthDate ? null : draft.age,
       ownerId: draft.ownerId as number,
+      birthDate: draft.birthDate || null,
+      birthDateEstimated: draft.birthDateEstimated,
+      sex: draft.sex || null,
+      neutered: draft.neutered,
+      microchipNumber: draft.microchipNumber.trim() || null,
+      colour: draft.colour.trim() || null,
+      status: draft.status,
+      notes: draft.notes.trim() || null,
     };
   }
 
