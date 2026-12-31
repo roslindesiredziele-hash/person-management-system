@@ -19,7 +19,7 @@ The browser is treated as untrusted. API authorization is enforced by the backen
 - Login and MFA endpoints use persistent SQLite-backed rate limits. Requests fail closed if the rate-limit store is unavailable.
 - People and pets are scoped by `created_by`; administrative operations require an administrator account with MFA enabled.
 - SQL values are parameterized and sort columns are selected from allowlists. Search text and record text fields have explicit length and Unicode validation.
-- JSON request bodies are limited to 16 KiB. Unknown API routes return JSON 404 responses. Static dotfiles are denied.
+- JSON request bodies are limited to 16 KiB and oversized bodies return JSON 413 errors. Unknown API routes return JSON 404 responses. Static dotfiles are denied. Development binds to loopback by default; production binds to all interfaces unless `HOST` is set.
 - CSV output neutralizes spreadsheet formula prefixes. Security headers and content-security policies are applied by Express.
 - Legacy data migration is transactional and refuses to silently discard rows with missing owners.
 
@@ -31,7 +31,7 @@ The test suites exercise representative cases for:
 - Cross-origin login/registration attempts, missing CSRF proof, session revocation and ownership isolation.
 - Reuse of an MFA challenge, concurrent reuse of one recovery code across separate challenges, and concurrent replay of one TOTP counter.
 - Rate-limit behavior and database failure handling.
-- Invalid IDs, unsafe sort keys, invalid pagination, SQL LIKE wildcard escaping and malformed search input.
+- Invalid IDs, unsafe sort keys, invalid pagination, SQL LIKE wildcard escaping, malformed search input, malformed JSON and oversized JSON bodies.
 - Oversized text fields, control characters, bidi formatting controls and unpaired Unicode surrogates.
 - CSV formula injection, migration rollback and API error responses.
 - Frontend cookie restoration, credentialed requests and CSRF header attachment.
