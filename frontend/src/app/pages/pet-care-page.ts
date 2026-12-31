@@ -193,12 +193,13 @@ export class PetCarePage {
   }
 
   protected addWeight(): void {
-    if (!this.weightDate || this.weightDate > this.today || !Number.isSafeInteger(this.weightGrams) ||
-        this.weightGrams === null || this.weightGrams < 1 || this.weightGrams > 1_000_000_000) {
+    const grams = this.weightGrams;
+    if (!this.weightDate || this.weightDate > this.today || grams === null ||
+        !Number.isSafeInteger(grams) || grams < 1 || grams > 1_000_000_000) {
       this.errorMessage.set('Enter a valid date and a positive whole-number weight in grams.');
       return;
     }
-    this.care.addWeight(this.petId, this.weightDate, this.weightGrams).subscribe({
+    this.care.addWeight(this.petId, this.weightDate, grams).subscribe({
       next: () => { this.weightGrams = null; this.load(); },
       error: failure => this.fail(failure, 'Unable to add the weight measurement.')
     });
