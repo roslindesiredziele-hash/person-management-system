@@ -87,18 +87,19 @@ calendarRouter.post("/", rateLimit(10, 60 * 60 * 1000, "calendar-feed-create"), 
     }
     const token = randomBytes(32).toString("base64url");
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    const path = `/api/calendar/${token}.ics`;
+    const url = publicUrl(path);
     const inserted = await db.get<{ id: number }>(
         "INSERT INTO calendar_feeds (user_id, token_hash, expires_at) VALUES (?, ?, ?) RETURNING id",
         [user.id, tokenHash(token), expiresAt]
     );
     await writeAuditLog(user.id, "privacy.calendar_feed_created", "calendar_feed", inserted!.id,
         { expiresInDays: days }, req.ip ?? null);
-    const path = `/api/calendar/${token}.ics`;
     res.status(201).json({
         id: inserted!.id,
         expiresAt,
         path,
-        url: publicUrl(path),
+        url,
         token,
     });
 });
