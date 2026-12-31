@@ -1,3 +1,4 @@
+import { DatePipe } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
@@ -10,7 +11,7 @@ import { PetCareService } from "../services/pet-care-service";
 @Component({
     selector: "app-pet-detail-page",
     standalone: true,
-    imports: [FormsModule, RouterLink],
+    imports: [FormsModule, RouterLink, DatePipe],
     templateUrl: "./pet-detail-page.html",
     styleUrl: "./pet-detail-page.css",
 })
