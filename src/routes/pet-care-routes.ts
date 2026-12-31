@@ -234,10 +234,10 @@ petCareRouter.put("/:petId/profile", async (req: Request, res: Response) => {
         const updated = await db.run(
             `UPDATE pets SET birth_date = ?, birth_date_estimated = ?, sex = ?, neutered = ?,
              microchip_number = ?, colour = ?, status = ?, notes = ?
-             WHERE id = ? AND (created_by = ? OR ? = 'admin')`,
+             WHERE id = ?`,
             [v.birthDate, v.birthDateEstimated ? 1 : 0, v.sex,
              v.neutered === null ? null : v.neutered ? 1 : 0, v.microchipNumber,
-             v.colour, v.status, v.notes, petId, user.id, user.role]
+             v.colour, v.status, v.notes, petId]
         );
         if (updated.changes !== 1) { res.status(404).json({ error: "Pet not found" }); return; }
     } catch (error) {

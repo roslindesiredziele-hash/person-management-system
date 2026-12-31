@@ -1,0 +1,115 @@
+import request from "supertest";
+import { beforeAll, beforeEach, describe, it, expect } from "vitest";
+import app from "../server.ts";
+import { db } from "../db.ts";
+import { authHeader } from "./helpers.ts";
+
+let ownerAuth: { Cookie: string; "X-CSRF-Token": string };
+let viewerAuth: { Cookie: string; "X-CSRF-Token": string };
+let editorAuth: { Cookie: string; "X-CSRF-Token": string };
+let petId: number;
+
+beforeAll(async () => {
+    ownerAuth = await authHeader("household_owner");
+    viewerAuth = await authHeader("household_viewer");
+    editorAuth = await authHeader("household_editor");
+});
+
+beforeEach(async () => {
+    await db.exec("DELETE FROM people");
+    const person = await request(app).post("/api/persons").set(ownerAuth).send({
+        name: "Household", surname: "Owner", age: 35
+    });
+    const pet = await request(app).post("/api/pets").set(ownerAuth).send({
+        name: "Milo", species: "cat", ownerId: person.body.id
+    });
+    petId = pet.body.id;
+});
+
+describe("household access", () => {
+    it("lists shared pets, enforces viewer/editor roles and revokes access", async () => {
+        const grant = await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
+            .send({ username: "household_viewer", role: "viewer" });
+        expect(grant.status).toBe(201);
+        expect(grant.body.username).toBe("household_viewer");
+        expect((await request(app).get("/api/pets").set(viewerAuth)).body.map((p: { id: number }) => p.id)).toContain(petId);
+        expect((await request(app).get(`/api/pets/${petId}/profile`).set(viewerAuth)).status).toBe(200);
+        expect((await request(app).post(`/api/pets/${petId}/weights`).set(viewerAuth)
+            .send({ measuredOn: "2026-01-01", weightGrams: 5000 })).status).toBe(404);
+
+        await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
+            .send({ username: "household_viewer", role: "editor" });
+        expect((await request(app).post(`/api/pets/${petId}/weights`).set(viewerAuth)
+            .send({ measuredOn: "2026-01-02", weightGrams: 5100 })).status).toBe(201);
+
+        const household = await request(app).get(`/api/pets/${petId}/household`).set(ownerAuth);
+        const memberId = household.body.members.find((m: { username: string }) => m.username === "household_viewer").userId;
+        expect((await request(app).delete(`/api/pets/${petId}/household/${memberId}`).set(ownerAuth)).status).toBe(204);
+        expect((await request(app).get(`/api/pets/${petId}`).set(viewerAuth)).status).toBe(404);
+    });
+
+    it("allows only the owner to manage membership", async () => {
+        await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
+            .send({ username: "household_editor", role: "editor" });
+        expect((await request(app).post(`/api/pets/${petId}/household`).set(editorAuth)
+            .send({ username: "household_viewer", role: "viewer" })).status).toBe(403);
+    });
+});
+
+describe("medication courses and dose records", () => {
+    it("creates, lists, updates and deletes a course and its dose records", async () => {
+        const created = await request(app).post(`/api/pets/${petId}/medication-courses`).set(ownerAuth)
+            .send({ medicationName: "Example medicine", instructions: "Owner-entered instructions", startOn: "2026-12-01", endOn: "2026-12-10" });
+        expect(created.status).toBe(201);
+        const courseId = created.body.id;
+        const listed = await request(app).get(`/api/pets/${petId}/medication-courses`).set(ownerAuth);
+        expect(listed.body).toHaveLength(1);
+        expect((await request(app).put(`/api/pets/${petId}/medication-courses/${courseId}`).set(ownerAuth)
+            .send({ medicationName: "Updated name", instructions: "", startOn: "2026-12-01", endOn: null })).status).toBe(200);
+
+        const dose = await request(app).post(`/api/pets/${petId}/medication-courses/${courseId}/doses`).set(ownerAuth)
+            .send({ scheduledAt: "2026-12-02T09:00:00Z", amount: "1 tablet", administeredAt: null, notes: "" });
+        expect(dose.status).toBe(201);
+        expect((await request(app).post(`/api/pets/${petId}/medication-courses/${courseId}/doses`).set(ownerAuth)
+            .send({ scheduledAt: "2026-12-02T09:00:00Z", amount: "1 tablet" })).status).toBe(409);
+        expect((await request(app).get(`/api/pets/${petId}/medication-courses/${courseId}/doses`).set(ownerAuth)).body).toHaveLength(1);
+        expect((await request(app).put(`/api/pets/${petId}/medication-courses/${courseId}/doses/${dose.body.id}`).set(ownerAuth)
+            .send({ scheduledAt: "2026-12-02T09:00:00Z", amount: "2 tablets", administeredAt: "2026-12-02T09:05:00Z" })).status).toBe(200);
+        expect((await request(app).delete(`/api/pets/${petId}/medication-courses/${courseId}/doses/${dose.body.id}`).set(ownerAuth)).status).toBe(204);
+        expect((await request(app).delete(`/api/pets/${petId}/medication-courses/${courseId}`).set(ownerAuth)).status).toBe(204);
+    });
+
+    it("rejects malformed course dates and dose timestamps", async () => {
+        expect((await request(app).post(`/api/pets/${petId}/medication-courses`).set(ownerAuth)
+            .send({ medicationName: "Medicine", startOn: "2026-02-30" })).status).toBe(400);
+        const course = await request(app).post(`/api/pets/${petId}/medication-courses`).set(ownerAuth)
+            .send({ medicationName: "Medicine", startOn: "2026-12-01" });
+        expect((await request(app).post(`/api/pets/${petId}/medication-courses/${course.body.id}/doses`).set(ownerAuth)
+            .send({ scheduledAt: "not-a-date", amount: "one" })).status).toBe(400);
+    });
+});
+
+describe("private pet documents", () => {
+    it("accepts supported files and enforces access for download and deletion", async () => {
+        const png = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
+        const uploaded = await request(app).post(`/api/pets/${petId}/documents`).set(ownerAuth)
+            .attach("file", png, { filename: "../private scan.png", contentType: "image/png" });
+        expect(uploaded.status).toBe(201);
+        expect(uploaded.body.filename).toBe("private scan.png");
+        const documentId = uploaded.body.id;
+        const download = await request(app).get(`/api/pets/${petId}/documents/${documentId}/download`).set(ownerAuth);
+        expect(download.status).toBe(200);
+        expect(download.headers["content-type"]).toContain("image/png");
+        expect(download.headers["x-content-type-options"]).toBe("nosniff");
+        expect((await request(app).get(`/api/pets/${petId}/documents`).set(viewerAuth)).status).toBe(200);
+        expect((await request(app).get(`/api/pets/${petId}/documents/${documentId}/download`).set(editorAuth)).status).toBe(404);
+        expect((await request(app).delete(`/api/pets/${petId}/documents/${documentId}`).set(viewerAuth)).status).toBe(404);
+        expect((await request(app).delete(`/api/pets/${petId}/documents/${documentId}`).set(ownerAuth)).status).toBe(204);
+    });
+
+    it("rejects files whose signature and declared MIME type are not allowed", async () => {
+        const uploaded = await request(app).post(`/api/pets/${petId}/documents`).set(ownerAuth)
+            .attach("file", Buffer.from("<html>not a PDF</html>"), { filename: "malware.pdf", contentType: "application/pdf" });
+        expect(uploaded.status).toBe(415);
+    });
+});
