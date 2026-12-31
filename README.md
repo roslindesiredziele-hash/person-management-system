@@ -296,22 +296,21 @@ At startup, if the old animals table exists, its records are migrated to pets in
 
 The better-sqlite3 adapter preserves the route layer's promise-shaped get, all, run and exec interface, but the underlying SQLite operations are synchronous. Keep queries short; this is suitable for a small learning application, not a high-concurrency database workload.
 
+### Pet care records (Phase 1)
+
+Pet profiles support an optional ISO birth date, an explicit estimated-date flag, sex, neuter status, microchip number, colour, lifecycle status and notes. Microchip numbers are unique per account when supplied. Existing integer pet ages are retained for backward compatibility: an age such as "4" does not contain enough information to infer a reliable birth date, so the migration never invents one. The legacy `people.pet` text field is also retained because its contents cannot be safely converted into species-specific pet records automatically.
+
+Health records are owner-entered events: vaccination, deworming, flea/tick treatment, medication, vet visit, surgery, test or other. Each record stores the performed date, optional next-due date and repeat interval, optional provider/person reference, batch or dose, cost in minor currency units, and notes. The application does not prescribe schedules or provide veterinary advice.
+
+Weights are stored as positive integer grams with one entry per pet per calendar date. Pet deletion cascades to its health records and weights. All new endpoints enforce the existing account ownership boundary and emit audit events for mutations.
+
+Dates are date-only ISO values (`YYYY-MM-DD`); the server rejects invalid calendar dates and dates in the future for performed events and weight measurements. Costs use integer minor currency units to avoid floating-point rounding.
+
 ### Care dashboard (Phase 2)
 
 The authenticated dashboard groups incomplete records with a `next_due_on` date into overdue items and items due within a selected 1–90 day window (30 days by default). Date calculations use UTC calendar dates, not local-time durations, so month boundaries and leap days are predictable.
 
 Marking a repeating care record complete is transactional: the source record is marked complete and its next occurrence is created in the same SQLite transaction. A stored completion timestamp and next-record reference make retries idempotent; repeating the request returns the same next-record identifier rather than creating duplicate occurrences. A record without a repeat interval is marked complete without generating another record. The application does not invent medical schedules: the owner enters the repeat interval based on professional guidance.
-
-### Optional expansion (Phase 4)
-
-**Private iCalendar subscriptions**
-- An authenticated user can create a feed URL with a 256-bit random token; only the SHA-256 hash is stored.
-- Feed tokens expire after 1–90 days (30 by default), can be revoked, and are rate-limited on public access. Feed paths are redacted from request logs.
-- ICS output contains upcoming incomplete care due dates for the account's pets. It omits owner identity, private notes and costs, uses RFC 5545 text escaping and 75-octet line folding, and is sent with `Cache-Control: no-store`.
-- Feed metadata is included in account export and is removed with account deletion or by the retention worker.
-
-**Deliberate deferrals**
-- Household/editor/viewer membership, medication-dose scheduling and document uploads are not included in this optional phase. They require separate access-control, scheduling and file-storage threat reviews rather than being added as untested convenience features.
 
 ### Operations and privacy (Phase 3)
 
@@ -356,15 +355,16 @@ unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
 - Create an online SQLite backup with `npm run backup -- /data/backups/app.sqlite3`. Restore only to a new file with `npm run restore -- /data/backups/app.sqlite3 /data/app-restored.sqlite3`; stop the application first, check the restored database and then point `DATABASE_PATH` at the new file.
 - Protect backups as sensitive data and rehearse restore procedures before relying on them.
 
-### Pet care records (Phase 1)
+### Optional expansion (Phase 4)
 
-Pet profiles support an optional ISO birth date, an explicit estimated-date flag, sex, neuter status, microchip number, colour, lifecycle status and notes. Microchip numbers are unique per account when supplied. Existing integer pet ages are retained for backward compatibility: an age such as "4" does not contain enough information to infer a reliable birth date, so the migration never invents one. The legacy `people.pet` text field is also retained because its contents cannot be safely converted into species-specific pet records automatically.
+**Private iCalendar subscriptions**
+- An authenticated user can create a feed URL with a 256-bit random token; only the SHA-256 hash is stored.
+- Feed tokens expire after 1–90 days (30 by default), can be revoked, and are rate-limited on public access. Feed paths are redacted from request logs.
+- ICS output contains upcoming incomplete care due dates for the account's pets. It omits owner identity, private notes and costs, uses RFC 5545 text escaping and 75-octet line folding, and is sent with `Cache-Control: no-store`.
+- Feed metadata is included in account export and is removed with account deletion or by the retention worker.
 
-Health records are owner-entered events: vaccination, deworming, flea/tick treatment, medication, vet visit, surgery, test or other. Each record stores the performed date, optional next-due date and repeat interval, optional provider/person reference, batch or dose, cost in minor currency units, and notes. The application does not prescribe schedules or provide veterinary advice.
-
-Weights are stored as positive integer grams with one entry per pet per calendar date. Pet deletion cascades to its health records and weights. All new endpoints enforce the existing account ownership boundary and emit audit events for mutations.
-
-Dates are date-only ISO values (`YYYY-MM-DD`); the server rejects invalid calendar dates and dates in the future for performed events and weight measurements. Costs use integer minor currency units to avoid floating-point rounding.
+**Deliberate deferrals**
+- Household/editor/viewer membership, medication-dose scheduling and document uploads are not included in this optional phase. They require separate access-control, scheduling and file-storage threat reviews rather than being added as untested convenience features.
 
 ## Tests and builds
 
