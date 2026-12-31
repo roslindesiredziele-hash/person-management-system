@@ -43,6 +43,13 @@ app.use('/api/pets', petCareRouter);
 app.use('/api/pets', petRouter);
 app.use('/api/dashboard', dashboardRouter);
 
+// Serve the Angular application for client-side routes in the container deployment.
+app.get(/^(?!\\/api(?:\\/|$)).*/, (_req: Request, res: Response, next: NextFunction) => {
+    res.sendFile("index.html", { root: "./public" }, (error) => {
+        if (error) next(error);
+    });
+});
+
 // Keep unknown API routes in the same JSON response format as the API.
 app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'Not found' });
