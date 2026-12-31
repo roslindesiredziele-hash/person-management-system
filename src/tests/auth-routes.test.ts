@@ -135,12 +135,12 @@ describe('authentication', () => {
         vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
         const { authHeader } = await import('./helpers.ts');
         const { db } = await import('../db.ts');
-        await authHeader('mfa_race_user');
+        const auth = await authHeader('mfa_race_user');
         const account = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", 'mfa_race_user');
-        const setup = await request(app).post('/api/auth/mfa/setup').set(await authHeader('mfa_race_user'));
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
         expect(setup.status).toBe(200);
         const enabled = await request(app).post('/api/auth/mfa/enable')
-            .set(await authHeader('mfa_race_user')).send({ code: currentTotp(setup.body.secret) });
+            .set(auth).send({ code: currentTotp(setup.body.secret) });
         expect(enabled.status).toBe(200);
         const recoveryCode = enabled.body.recoveryCodes[0] as string;
 
