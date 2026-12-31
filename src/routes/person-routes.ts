@@ -165,6 +165,19 @@ personRouterDb.delete('/:id', async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) { res.status(400).json({ error: 'wrong id' }); return; }
     const user = res.locals.user as SessionUser;
+    const person = await db.get<{ id: number; created_by: number }>(
+        "SELECT id, created_by FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
+        [id, user.id, user.role]
+    );
+    if (!person) { res.status(404).json({ error: 'Person not found' }); return; }
+    const foreignPets = await db.get<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM pets WHERE owner_id = ? AND created_by <> ?",
+        [id, person.created_by]
+    );
+    if ((foreignPets?.count ?? 0) > 0) {
+        res.status(409).json({ error: 'Person cannot be deleted while linked pets belong to another account' });
+        return;
+    }
     const result = await db.run(
         "DELETE FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
         [id, user.id, user.role]
