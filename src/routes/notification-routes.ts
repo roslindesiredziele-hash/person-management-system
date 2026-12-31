@@ -97,14 +97,16 @@ notificationRouter.put("/", async (req: Request, res: Response) => {
         user.id
     );
     const emailChanged = existing?.email !== normalizedEmail;
-    const verificationToken = emailChanged ? randomBytes(32).toString("base64url") : null;
-    const verificationHash = emailChanged ? tokenHash(verificationToken!) : existing?.verification_token_hash ?? null;
-    const verificationExpiry = emailChanged
+    const issueVerification = emailChanged || !existing?.email_verified_at;
+    const verificationToken = issueVerification ? randomBytes(32).toString("base64url") : null;
+    const verificationHash = issueVerification ? tokenHash(verificationToken!) : existing?.verification_token_hash ?? null;
+    const verificationExpiry = issueVerification
         ? new Date(Date.now() + 30 * 60 * 1000).toISOString()
         : existing?.verification_expires_at ?? null;
     const verifiedAt = emailChanged ? null : existing?.email_verified_at ?? null;
 
-    await db.run(
+    try {
+        await db.run(
         `INSERT INTO notification_settings
             (user_id, email, email_verified_at, verification_token_hash, verification_expires_at,
              days_before, timezone, enabled, updated_at)
@@ -120,7 +122,27 @@ notificationRouter.put("/", async (req: Request, res: Response) => {
             updated_at = datetime('now')`,
         [user.id, normalizedEmail, verifiedAt, verificationHash, verificationExpiry,
          JSON.stringify(daysBefore), timezone, enabled ? 1 : 0]
-    );
+        );
+    } catch (error) {
+        if (error instanceof Error && /idx_notification_settings_email|UNIQUE constraint failed: notification_settings.email/.test(error.message)) {
+            res.status(409).json({ error: "That email address is already associated with another account" });
+            return;
+        }
+        throw error;
+    }
+
+    if (emailChanged) {
+        await db.run(
+            "UPDATE email_outbox SET to_address = ?, status = 'pending', attempts = 0, next_attempt_at = datetime('now'), last_error = NULL WHERE user_id = ? AND requires_verified = 1 AND status IN ('pending', 'failed')",
+            [normalizedEmail, user.id]
+        );
+    }
+    if (issueVerification) {
+        await db.run(
+            "UPDATE email_outbox SET status = 'failed', last_error = 'verification address refreshed' WHERE user_id = ? AND requires_verified = 0 AND status IN ('pending', 'failed')",
+            user.id
+        );
+    }
 
     if (verificationToken) {
         const publicOrigin = process.env.APP_PUBLIC_URL ?? process.env.APP_ORIGIN ?? "http://localhost:4200";
@@ -143,7 +165,7 @@ notificationRouter.put("/", async (req: Request, res: Response) => {
         daysBefore,
         timezone,
         enabled,
-        verificationRequired: emailChanged,
+        verificationRequired: issueVerification,
     });
 });
 
