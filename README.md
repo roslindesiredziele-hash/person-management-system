@@ -332,7 +332,7 @@ Marking a repeating care record complete is transactional: the source record is 
 read -r -p "Administrator username: " BOOTSTRAP_ADMIN_USERNAME
 read -r -s -p "Administrator password: " BOOTSTRAP_ADMIN_PASSWORD; echo
 export BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
-docker compose run --rm -e BOOTSTRAP_ADMIN_USERNAME -e BOOTSTRAP_ADMIN_PASSWORD app npm run bootstrap-admin
+docker compose run --rm -e BOOTSTRAP_ADMIN_USERNAME -e BOOTSTRAP_ADMIN_PASSWORD app node dist/scripts/bootstrap-admin.js
 unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
 ~~~
 
