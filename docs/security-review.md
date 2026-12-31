@@ -24,6 +24,9 @@ The browser is treated as untrusted. API authorization is enforced by the backen
 - Legacy data migration is transactional and refuses to silently discard rows with missing owners.
 - Pet profile, health-record and weight endpoints first verify access to the parent pet. Child records follow the pet's current account ownership after an administrator transfer; their `created_by` field remains an audit attribution. Microchip values are unique per account. Date-only inputs are calendar-validated and future performed/measurement dates are rejected.
 - The care dashboard scopes due items through the parent pet. Marking a repeating record complete uses a SQLite write transaction to mark the source and create the next occurrence together; the completion timestamp and next-record reference make retries idempotent.
+- Account export excludes password hashes, MFA secrets and raw share tokens. Account deletion requires the current password, protects the last administrator and removes account-owned data in one transaction.
+- Share links use 256-bit random tokens stored only as SHA-256 hashes, expire within 30 days, can be revoked, and are revoked on pet ownership transfer. Public summaries omit owner identity, private notes and cost/batch details; token paths are redacted from request logs.
+- Email verification tokens are hashed, expire after 30 minutes and require explicit POST confirmation. Reminder emails are queued only for verified addresses; the outbox uses idempotency keys, bounded retries and a configured HTTPS webhook.
 
 ## Automated attack-oriented coverage
 
@@ -38,6 +41,8 @@ The test suites exercise representative cases for:
 - CSV formula injection, migration rollback and API error responses.
 - Pet-care input validation, parent-pet ownership isolation, profile uniqueness, date bounds, weight constraints and cascade deletion of care history.
 - Dashboard due-window boundaries, leap-year/month-end arithmetic, account scoping, invalid window sizes, recurring completion and concurrent duplicate completion attempts.
+- Account export/deletion, last-admin protection, expiring/revoked share links, limited public summaries, email verification, unverified reminder blocking, outbox retry behavior and retention cleanup.
+- SQLite online backup and integrity-checked restore scripts.
 - Frontend cookie restoration, credentialed requests and CSRF header attachment.
 
 CI runs backend and frontend tests and builds, plus dependency audits at the configured severity threshold.
@@ -50,7 +55,7 @@ Login challenges expire after five minutes. On an MFA-enabled password login, th
 
 Audit events include actor, action, entity identifiers, timestamp and request IP address. They deliberately exclude passwords, session tokens and MFA secrets. Audit writes are not transactionally coupled to every domain mutation, so this log is an operational security trail rather than a tamper-proof or fully atomic ledger.
 
-**Project retention policy: 365 days.** The current application does not automatically delete audit rows. A deployment operator must implement and schedule retention cleanup after considering applicable legal, security and backup requirements. Before purging, test the operation against a database copy and verify that backups follow a documented expiry policy. Do not silently truncate the audit log as part of ordinary startup.
+**Project retention policy: 365 days.** The notification worker deletes audit rows older than 365 days, sent/failed outbox messages older than 90 days, completed reminder rows older than 365 days, and share-link metadata 30 days after expiry or revocation. Expired email-verification tokens are cleared. Pending outbox messages and pending reminders are retained. The worker runs in non-test deployments even when no email webhook is configured; without a provider, delivery remains queued. Operators must align these defaults with applicable legal and security requirements and ensure backups have a separate documented expiry policy.
 
 ## Deployment assumptions and limitations
 
@@ -58,7 +63,7 @@ Audit events include actor, action, entity identifiers, timestamp and request IP
 - Do not enable Express `trust proxy` unless the trusted proxy chain is explicitly configured; client IP handling affects rate limiting and audit metadata.
 - SQLite operations use better-sqlite3 synchronously on the Node.js event loop. Keep the workload small, queries bounded and the database on reliable local storage. Multiple hosts with separate SQLite files do not share rate-limit state.
 - Back up `MFA_ENCRYPTION_KEY` securely. Losing it makes enrolled TOTP secrets unreadable.
-- Protect the database and backups as sensitive data. Pet notes and care history can contain personal details; collect only what is needed and restrict access. Account-wide export/deletion and a tested production backup/restore workflow are still pending later phases.
+- Protect the database and backups as sensitive data. Pet notes and care history can contain personal details; collect only what is needed and restrict access. Account export/deletion and backup/restore scripts are implemented, but an actual production backup/restore rehearsal and deployment review remain operator responsibilities.
 - No claim is made that every possible attack has been tested. Manual penetration testing, production configuration review, infrastructure review and independent security assessment remain outside automated CI.
 
 ## Recommended pre-deployment checks
