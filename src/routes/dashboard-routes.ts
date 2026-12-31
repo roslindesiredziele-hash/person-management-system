@@ -63,6 +63,7 @@ dashboardRouter.post("/records/:recordId/complete", async (req: Request, res: Re
     const recordId = parseId(req.params.recordId);
     if (recordId === null) { res.status(400).json({ error: "wrong record id" }); return; }
     const user = res.locals.user as SessionUser;
+    // Serialize completion and its follow-up insert so retries cannot duplicate a recurrence.
     let transactionOpen = false;
 
     try {
