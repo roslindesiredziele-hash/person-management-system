@@ -7,7 +7,7 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: 2001
-      DATABASE_PATH: /data/app.sqlite3
+      DATABASE_PATH: ${DATABASE_PATH:-/data/app.sqlite3}
     ports:
       - "${PORT:-2001}:2001"
     volumes:
