@@ -50,8 +50,10 @@ describe("PetDetailPage", () => {
     });
 
     it("saves the profile using the pet-scoped endpoint", () => {
-        const button = Array.from(fixture.nativeElement.querySelectorAll("button"))
-            .find((item: Element) => item.textContent?.includes("Save profile")) as HTMLButtonElement;
+        const buttons = Array.from(
+            fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
+        );
+        const button = buttons.find(item => item.textContent?.includes("Save profile"));
         button.click();
         const update = http.expectOne("api/pets/7/profile");
         expect(update.request.method).toBe("PUT");
