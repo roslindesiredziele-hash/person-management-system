@@ -2,6 +2,7 @@ import { Router } from "express";
 import type { Request, Response } from "express";
 import { db } from "../db.ts";
 import { requireAuth } from "../auth/middleware.ts";
+import { rateLimit } from "../auth/rate-limit.ts";
 import { verifyPassword } from "../auth/crypto.ts";
 import { writeAuditLog } from "../security/audit.ts";
 import { clearSessionCookies } from "../auth/session.ts";
