@@ -343,3 +343,28 @@ export async function migratePetCareSchema(
 
 await migratePetCareSchema();
 
+/** Adds idempotent completion state used by the due-date dashboard. */
+export async function migrateCareDashboardSchema(
+    database: DatabaseConnection = db
+): Promise<void> {
+    const rows = await database.all<{ name: string }[]>("PRAGMA table_info(health_records)");
+    const names = new Set(rows.map((row) => row.name));
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        if (!names.has("completed_at")) {
+            await database.exec("ALTER TABLE health_records ADD COLUMN completed_at TEXT");
+        }
+        if (!names.has("next_record_id")) {
+            await database.exec("ALTER TABLE health_records ADD COLUMN next_record_id INTEGER REFERENCES health_records(id) ON DELETE SET NULL");
+        }
+        await database.exec("CREATE INDEX IF NOT EXISTS idx_health_records_completion ON health_records(completed_at, next_due_on)");
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+
+await migrateCareDashboardSchema();
+
+

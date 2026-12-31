@@ -5,6 +5,7 @@ import { authRouter } from "./routes/auth-routes.ts";
 import { personRouterDb } from "./routes/person-routes.ts";
 import { petRouter } from "./routes/pet-routes.ts";
 import { petCareRouter } from "./routes/pet-care-routes.ts";
+import { dashboardRouter } from "./routes/dashboard-routes.ts";
 import { securityHeaders } from "./security/headers.ts";
 
 const app: Express = express();
@@ -27,6 +28,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/persons', personRouterDb);
 app.use('/api/pets', petCareRouter);
 app.use('/api/pets', petRouter);
+app.use('/api/dashboard', dashboardRouter);
 
 // Keep unknown API routes in the same JSON response format as the API.
 app.use('/api', (_req: Request, res: Response) => {
