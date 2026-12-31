@@ -52,7 +52,7 @@ function icsTimestamp(date: Date): string {
     return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 }
 
-calendarRouter.get("/feeds", async (_req: Request, res: Response) => {
+calendarRouter.get("/", async (_req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const feeds = await db.all(
         `SELECT id, expires_at AS expiresAt, revoked_at AS revokedAt,
@@ -63,7 +63,7 @@ calendarRouter.get("/feeds", async (_req: Request, res: Response) => {
     res.json(feeds);
 });
 
-calendarRouter.post("/feeds", rateLimit(10, 60 * 60 * 1000, "calendar-feed-create"), async (req: Request, res: Response) => {
+calendarRouter.post("/", rateLimit(10, 60 * 60 * 1000, "calendar-feed-create"), async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const rawDays = req.body?.expiresInDays;
     const days = rawDays === undefined ? 30 : rawDays;
@@ -85,7 +85,7 @@ calendarRouter.post("/feeds", rateLimit(10, 60 * 60 * 1000, "calendar-feed-creat
     });
 });
 
-calendarRouter.delete("/feeds/:id", async (req: Request, res: Response) => {
+calendarRouter.delete("/:id", async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) { res.status(400).json({ error: "wrong feed id" }); return; }
     const user = res.locals.user as SessionUser;
