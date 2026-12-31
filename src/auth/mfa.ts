@@ -85,7 +85,7 @@ function totpAt(secret: string, counter: number): string {
  * Returning the counter lets callers atomically reject TOTP replay.
  */
 export function getTotpCounter(secret: string, supplied: string, now = Date.now()): number | null {
-    if (!/^\\d{6}$/.test(supplied)) return null;
+    if (!/^\d{6}$/.test(supplied)) return null;
     const current = Math.floor(now / 30_000);
     const actual = Buffer.from(supplied);
     let matched: number | null = null;
