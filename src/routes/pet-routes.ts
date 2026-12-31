@@ -46,7 +46,7 @@ petRouter.get('/', async (req: Request, res: Response) => {
     const q = search.value;
     if (q) {
         const pattern = likePattern(q);
-        where.push(`(pets.name LIKE ? ESCAPE '\\\\' OR pets.species LIKE ? ESCAPE '\\\\' OR COALESCE(pets.breed, '') LIKE ? ESCAPE '\\\\' OR people.name || ' ' || people.surname LIKE ? ESCAPE '\\\\')`);
+        where.push(`(pets.name LIKE ? ESCAPE '\\' OR pets.species LIKE ? ESCAPE '\\' OR COALESCE(pets.breed, '') LIKE ? ESCAPE '\\' OR people.name || ' ' || people.surname LIKE ? ESCAPE '\\')`);
         params.push(pattern, pattern, pattern, pattern);
     }
     const species = typeof req.query.species === 'string' ? req.query.species.trim() : '';
