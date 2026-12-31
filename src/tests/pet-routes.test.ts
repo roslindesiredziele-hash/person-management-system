@@ -73,6 +73,12 @@ describe('pet filters', () => {
         expect((await request(app).get('/api/pets?q=hopper').set(auth)).body).toHaveLength(3);
     });
 
+    it('rejects invalid pet search text', async () => {
+        expect((await request(app).get('/api/pets').set(auth).query({ q: 'x'.repeat(201) })).status).toBe(400);
+        expect((await request(app).get('/api/pets').set(auth).query({ q: 'bad\\nquery' })).status).toBe(400);
+        expect((await request(app).get('/api/pets').set(auth).query({ q: ['one', 'two'] })).status).toBe(400);
+    });
+
     it('sorts, paginates and lists species', async () => {
         const page = await request(app).get('/api/pets?sort=age&order=desc&page=1&pageSize=2').set(auth);
         expect(page.body.map((p: { name: string }) => p.name)).toEqual(['Tom', 'Rio']);
