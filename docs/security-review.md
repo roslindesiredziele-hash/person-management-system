@@ -45,7 +45,7 @@ The test suites exercise representative cases for:
 - SQLite online backup and integrity-checked restore scripts.
 - Frontend cookie restoration, credentialed requests and CSRF header attachment.
 
-CI runs backend and frontend tests and builds, plus dependency audits at the configured severity threshold.
+CI runs backend and frontend tests and builds, dependency audits at the configured severity threshold, and a production Docker image build.
 
 ## MFA challenge lifecycle
 
