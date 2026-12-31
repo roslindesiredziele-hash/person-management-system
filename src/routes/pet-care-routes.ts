@@ -173,12 +173,16 @@ function parsePetProfile(raw: unknown): { ok: true; value: PetProfileInput } | {
     };
 }
 
-async function visiblePet(petId: number, user: SessionUser): Promise<boolean> {
-    const row = await db.get<{ id: number }>(
-        "SELECT id FROM pets WHERE id = ? AND (created_by = ? OR ? = 'admin')",
-        [petId, user.id, user.role]
+async function visiblePet(petId: number, user: SessionUser, write = false): Promise<boolean> {
+    if (user.role === "admin") return true;
+    const pet = await db.get<{ created_by: number }>("SELECT created_by FROM pets WHERE id = ?", petId);
+    if (!pet) return false;
+    if (pet.created_by === user.id) return true;
+    const member = await db.get<{ role: "editor" | "viewer" }>(
+        "SELECT role FROM pet_household_members WHERE pet_id = ? AND user_id = ? AND revoked_at IS NULL",
+        [petId, user.id]
     );
-    return Boolean(row);
+    return Boolean(member && (!write || member.role === "editor"));
 }
 
 async function visibleProvider(providerId: number, user: SessionUser): Promise<boolean> {
@@ -193,7 +197,7 @@ petCareRouter.get("/:petId/profile", async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId);
     if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, false)) { res.status(404).json({ error: "Pet not found" }); return; }
     const profile = await db.get<{
         id: number;
         birthDate: string | null;
@@ -222,7 +226,7 @@ petCareRouter.put("/:petId/profile", async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId);
     if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, true)) { res.status(404).json({ error: "Pet not found" }); return; }
     const parsed = parsePetProfile(req.body);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     const v = parsed.value;
@@ -251,7 +255,7 @@ petCareRouter.get("/:petId/records", async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId);
     if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, false)) { res.status(404).json({ error: "Pet not found" }); return; }
     const records = await db.all(
         `SELECT id, pet_id AS petId, kind, title, performed_on AS performedOn,
                 next_due_on AS nextDueOn, repeat_every_days AS repeatEveryDays,
@@ -269,7 +273,7 @@ petCareRouter.post("/:petId/records", async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId);
     if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, true)) { res.status(404).json({ error: "Pet not found" }); return; }
     const parsed = parseHealthRecord(req.body);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     if (parsed.value.providerId !== null && !await visibleProvider(parsed.value.providerId, user)) {
@@ -294,7 +298,7 @@ petCareRouter.put("/:petId/records/:recordId", async (req: Request, res: Respons
     const recordId = parseId(req.params.recordId);
     if (petId === null || recordId === null) { res.status(400).json({ error: "wrong id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, true)) { res.status(404).json({ error: "Pet not found" }); return; }
     const parsed = parseHealthRecord(req.body);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     if (parsed.value.providerId !== null && !await visibleProvider(parsed.value.providerId, user)) {
@@ -319,7 +323,7 @@ petCareRouter.delete("/:petId/records/:recordId", async (req: Request, res: Resp
     const recordId = parseId(req.params.recordId);
     if (petId === null || recordId === null) { res.status(400).json({ error: "wrong id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, true)) { res.status(404).json({ error: "Pet not found" }); return; }
     const result = await db.run(
         "DELETE FROM health_records WHERE id = ? AND pet_id = ?",
         [recordId, petId]
@@ -333,7 +337,7 @@ petCareRouter.get("/:petId/weights", async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId);
     if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, false)) { res.status(404).json({ error: "Pet not found" }); return; }
     const rows = await db.all(
         `SELECT id, pet_id AS petId, measured_on AS measuredOn, weight_grams AS weightGrams
          FROM weights WHERE pet_id = ?
@@ -347,7 +351,7 @@ petCareRouter.post("/:petId/weights", async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId);
     if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, true)) { res.status(404).json({ error: "Pet not found" }); return; }
     const parsed = parseWeight(req.body);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     try {
@@ -371,7 +375,7 @@ petCareRouter.delete("/:petId/weights/:weightId", async (req: Request, res: Resp
     const weightId = parseId(req.params.weightId);
     if (petId === null || weightId === null) { res.status(400).json({ error: "wrong id" }); return; }
     const user = res.locals.user as SessionUser;
-    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    if (!await visiblePet(petId, user, true)) { res.status(404).json({ error: "Pet not found" }); return; }
     const result = await db.run(
         "DELETE FROM weights WHERE id = ? AND pet_id = ?",
         [weightId, petId]
