@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDatabase, migrateLegacyAnimals, migrateSecuritySchema } from "../db.ts";
+import { createDatabase, migrateLegacyAnimals, migratePetCareSchema, migrateSecuritySchema } from "../db.ts";
 
 let migrationDb: ReturnType<typeof createDatabase>;
 
@@ -107,6 +107,56 @@ describe("legacy animals migration", () => {
 
 
 describe("security schema migration", () => {
+    it("adds pet profiles, contacts, health records and weights without inventing birth dates", async () => {
+        await migrationDb.exec(`
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL
+            )
+        `);
+        const user = await migrationDb.get<{ id: number }>(
+            "INSERT INTO users (username, password_hash) VALUES ('owner', 'hash') RETURNING id"
+        );
+        const person = await migrationDb.get<{ id: number }>(
+            "INSERT INTO people (name, surname, age) VALUES ('Ada', 'Lovelace', 36) RETURNING id"
+        );
+        const pet = await migrationDb.get<{ id: number }>(
+            "INSERT INTO pets (name, species, age, owner_id) VALUES ('Pixel', 'cat', 4, ?) RETURNING id",
+            person!.id
+        );
+
+        await migrateSecuritySchema(migrationDb);
+        await migrationDb.run("UPDATE people SET created_by = ? WHERE id = ?", [user!.id, person!.id]);
+        await migrationDb.run("UPDATE pets SET created_by = ? WHERE id = ?", [user!.id, pet!.id]);
+        await migratePetCareSchema(migrationDb);
+        await migratePetCareSchema(migrationDb);
+
+        const migratedPet = await migrationDb.get<{
+            age: number; birth_date: string | null; status: string; birth_date_estimated: number
+        }>("SELECT age, birth_date, status, birth_date_estimated FROM pets WHERE id = ?", pet!.id);
+        expect(migratedPet).toEqual({
+            age: 4, birth_date: null, status: "active", birth_date_estimated: 0
+        });
+
+        const tables = await migrationDb.all<{ name: string }[]>(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        );
+        expect(tables.map((row) => row.name)).toEqual(expect.arrayContaining(["health_records", "weights"]));
+
+        await migrationDb.run(
+            "INSERT INTO health_records (pet_id, kind, title, performed_on, created_by) VALUES (?, 'vaccination', 'Test', '2025-01-01', ?)",
+            [pet!.id, user!.id]
+        );
+        await migrationDb.run(
+            "INSERT INTO weights (pet_id, measured_on, weight_grams, created_by) VALUES (?, '2025-01-01', 4200, ?)",
+            [pet!.id, user!.id]
+        );
+        await migrationDb.run("DELETE FROM pets WHERE id = ?", pet!.id);
+        expect((await migrationDb.get<{ count: number }>("SELECT COUNT(*) AS count FROM health_records"))?.count).toBe(0);
+        expect((await migrationDb.get<{ count: number }>("SELECT COUNT(*) AS count FROM weights"))?.count).toBe(0);
+    });
+
     it("adds account roles, revocation, ownership, MFA, audit and persistent rate-limit tables idempotently", async () => {
         await migrationDb.exec(`
             CREATE TABLE users (
