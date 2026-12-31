@@ -119,6 +119,7 @@
           <th>Age</th>
           <th>Owner</th>
           @if (auth.isLoggedIn()) {
+            <th>Care</th>
             <th>Actions</th>
           }
         </tr>
@@ -156,6 +157,7 @@
               <td data-label="Age" class="num">{{ pet.age ?? '---' }}</td>
               <td data-label="Owner">{{ pet.ownerName }}</td>
               @if (auth.isLoggedIn()) {
+                <td><a [routerLink]="['/pets', pet.id, 'care']">Care history</a></td>
                 <td class="full">
                   <div class="row-actions">
                     <button type="button" (click)="startEdit(pet)" [attr.aria-label]="'Edit ' + pet.name">Edit</button>
@@ -166,7 +168,7 @@
             }
           </tr>
         } @empty {
-          <tr><td class="empty-cell empty" [attr.colspan]="auth.isLoggedIn() ? 6 : 5">No pets found.</td></tr>
+          <tr><td class="empty-cell empty" [attr.colspan]="auth.isLoggedIn() ? 7 : 5">No pets found.</td></tr>
         }
       </tbody>
     </table>
