@@ -177,9 +177,17 @@ export async function processOutboxBatch(now = new Date(), limit = 10): Promise<
                 [now.toISOString(), item.id]
             );
             await db.run(
-                "UPDATE reminders SET status = 'sent', sent_at = ? WHERE status = 'pending' AND idempotency_key = ?",
-                [now.toISOString(), item.idempotency_key]
-            ).catch(() => undefined);
+                `UPDATE reminders SET status = 'sent', sent_at = ?
+                 WHERE status = 'pending' AND EXISTS (
+                    SELECT 1 FROM email_outbox AS outbox
+                    WHERE outbox.id = ?
+                      AND outbox.user_id = reminders.user_id
+                      AND outbox.idempotency_key =
+                          'reminder:' || reminders.health_record_id || ':' ||
+                          reminders.due_on || ':' || reminders.remind_on
+                 )`,
+                [now.toISOString(), item.id]
+            );
         } catch (error) {
             const message = (error instanceof Error ? error.message : "delivery failed").slice(0, 500);
             const status = attempts >= 8 ? "failed" : "pending";
