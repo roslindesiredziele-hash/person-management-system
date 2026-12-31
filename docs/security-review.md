@@ -15,7 +15,7 @@ The browser is treated as untrusted. API authorization is enforced by the backen
 - Passwords are stored using Node.js scrypt; registration checks the Pwned Passwords range API using k-anonymity.
 - Browser sessions use HttpOnly, SameSite cookies. Unsafe cookie-authenticated requests require a matching CSRF cookie/header and same-origin validation.
 - Session JWTs include a token version checked against the database. Logout and MFA changes increment the version.
-- MFA TOTP secrets are encrypted with AES-256-GCM. Recovery codes are stored as hashes and consumed with a database compare-and-swap so simultaneous challenges cannot both consume the same code. Accepted TOTP moving counters are stored and atomically advanced to prevent replay across separate challenges.
+- MFA TOTP secrets are encrypted with AES-256-GCM. New recovery codes contain 128 bits of randomness, are stored as hashes and are consumed with a database compare-and-swap so simultaneous challenges cannot both consume the same code. The verifier continues to accept legacy 64-bit codes already issued before this change. Accepted TOTP moving counters are stored and atomically advanced to prevent replay across separate challenges.
 - Login and MFA endpoints use persistent SQLite-backed rate limits. Requests fail closed if the rate-limit store is unavailable.
 - People and pets are scoped by `created_by`; administrative operations require an administrator account with MFA enabled.
 - SQL values are parameterized and sort columns are selected from allowlists. Search text and record text fields have explicit length and Unicode validation.
