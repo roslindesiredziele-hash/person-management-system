@@ -175,6 +175,34 @@ notificationPublicRouter.get("/verify", async (req: Request, res: Response) => {
         res.status(400).json({ error: "Invalid or expired verification link" });
         return;
     }
+    const settings = await db.get<{ user_id: number }>(
+        `SELECT user_id FROM notification_settings
+         WHERE verification_token_hash = ? AND verification_expires_at > ?`,
+        [tokenHash(token), new Date().toISOString()]
+    );
+    if (!settings) {
+        res.status(400).json({ error: "Invalid or expired verification link" });
+        return;
+    }
+    // A GET only displays a confirmation form; link scanners must not verify an address.
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify email address</title></head><body>
+<main><h1>Verify email address</h1>
+<p>Confirm that you control this email address.</p>
+<form method="post" action="/api/notifications/verify">
+<input type="hidden" name="token" value="${token}">
+<button type="submit">Confirm email address</button>
+</form></main></body></html>`);
+});
+
+notificationPublicRouter.post("/verify", async (req: Request, res: Response) => {
+    const token = req.body?.token;
+    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{40,50}$/.test(token)) {
+        res.status(400).json({ error: "Invalid or expired verification link" });
+        return;
+    }
     const now = new Date().toISOString();
     const settings = await db.get<{ user_id: number }>(
         `SELECT user_id FROM notification_settings
