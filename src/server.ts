@@ -70,5 +70,6 @@ if (process.env.NODE_ENV !== 'test') {
         console.log(
             `My Server is running at http://${host}:${port}`
         );
+        startNotificationWorker();
     });
 }
