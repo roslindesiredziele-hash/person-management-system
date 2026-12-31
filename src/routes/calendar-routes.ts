@@ -6,6 +6,7 @@ import { requireAuth } from "../auth/middleware.ts";
 import { rateLimit } from "../auth/rate-limit.ts";
 import { addCalendarDays } from "../care/dashboard.ts";
 import { parseId } from "../query.ts";
+import { writeAuditLog } from "../security/audit.ts";
 
 export const calendarRouter = Router();
 calendarRouter.use(requireAuth);
@@ -77,6 +78,8 @@ calendarRouter.post("/", rateLimit(10, 60 * 60 * 1000, "calendar-feed-create"), 
         "INSERT INTO calendar_feeds (user_id, token_hash, expires_at) VALUES (?, ?, ?) RETURNING id",
         [user.id, tokenHash(token), expiresAt]
     );
+    await writeAuditLog(user.id, "privacy.calendar_feed_created", "calendar_feed", inserted!.id,
+        { expiresInDays: days }, req.ip ?? null);
     res.status(201).json({
         id: inserted!.id,
         expiresAt,
@@ -94,6 +97,7 @@ calendarRouter.delete("/:id", async (req: Request, res: Response) => {
         [new Date().toISOString(), id, user.id]
     );
     if (result.changes !== 1) { res.status(404).json({ error: "Calendar feed not found" }); return; }
+    await writeAuditLog(user.id, "privacy.calendar_feed_revoked", "calendar_feed", id, {}, req.ip ?? null);
     res.status(204).end();
 });
 
