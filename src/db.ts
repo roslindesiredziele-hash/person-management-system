@@ -239,6 +239,7 @@ export async function migrateSecuritySchema(
                 consumed_at INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_mfa_challenges_expiry ON mfa_login_challenges(expires_at);
+            CREATE INDEX IF NOT EXISTS idx_mfa_challenges_consumed_at ON mfa_login_challenges(consumed_at);
         `);
         await database.exec("COMMIT");
     } catch (error) {
