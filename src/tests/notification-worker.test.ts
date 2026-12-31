@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, it, expect, vi } from "vitest";
 import { db } from "../db.ts";
 import { authHeader } from "./helpers.ts";
-import { generateDueReminders, processOutboxBatch } from "../notifications/worker.ts";
+import { cleanupExpiredOperationalData, generateDueReminders, processOutboxBatch } from "../notifications/worker.ts";
 
 let userId: number;
 let petId: number;
@@ -135,6 +135,60 @@ describe("notification outbox delivery", () => {
         );
         expect(await processOutboxBatch(new Date(), 5)).toBe(0);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("cleans expired tokens, links, sent messages, reminders and audit events by retention policy", async () => {
+        await db.run(
+            `INSERT INTO notification_settings
+             (user_id, email, verification_token_hash, verification_expires_at)
+             VALUES (?, 'retention@example.test', ?, '2026-12-30T00:00:00.000Z')`,
+            [userId, "a".repeat(64)]
+        );
+        await db.run(
+            `INSERT INTO share_links (pet_id, token_hash, expires_at, created_by)
+             VALUES (?, ?, '2026-11-01T00:00:00.000Z', ?)`,
+            [petId, "b".repeat(64), userId]
+        );
+        await db.run(
+            `INSERT INTO email_outbox
+             (user_id, to_address, subject, body, status, requires_verified, idempotency_key, created_at)
+             VALUES (?, 'retention@example.test', 'Old sent', 'Body', 'sent', 0, 'old-sent', '2026-09-01 00:00:00')`,
+            userId
+        );
+        await db.run(
+            `INSERT INTO email_outbox
+             (user_id, to_address, subject, body, status, requires_verified, idempotency_key, created_at)
+             VALUES (?, 'retention@example.test', 'Old pending', 'Body', 'pending', 0, 'old-pending', '2025-01-01 00:00:00')`,
+            userId
+        );
+        const record = await db.get<{ id: number }>(
+            `INSERT INTO health_records
+             (pet_id, kind, title, performed_on, next_due_on, created_by)
+             VALUES (?, 'other', 'Old reminder', '2025-01-01', '2025-02-01', ?) RETURNING id`,
+            [petId, userId]
+        );
+        await db.run(
+            `INSERT INTO reminders
+             (user_id, pet_id, health_record_id, due_on, remind_on, status, created_at)
+             VALUES (?, ?, ?, '2025-02-01', '2025-01-25', 'sent', '2025-12-30 00:00:00')`,
+            [userId, petId, record!.id]
+        );
+        await db.run(
+            `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata_json, created_at)
+             VALUES (?, 'test.old_retention', 'user', ?, '{}', '2025-12-30 00:00:00')`,
+            [userId, userId]
+        );
+
+        await cleanupExpiredOperationalData(new Date("2026-12-31T12:00:00.000Z"));
+        const settings = await db.get<{ verification_token_hash: string | null }>(
+            "SELECT verification_token_hash FROM notification_settings WHERE user_id = ?", userId
+        );
+        expect(settings?.verification_token_hash).toBeNull();
+        expect(await db.get("SELECT id FROM share_links WHERE token_hash = ?", "b".repeat(64))).toBeUndefined();
+        expect(await db.get("SELECT id FROM email_outbox WHERE idempotency_key = 'old-sent'")).toBeUndefined();
+        expect(await db.get("SELECT id FROM email_outbox WHERE idempotency_key = 'old-pending'")).toBeTruthy();
+        expect(await db.get("SELECT id FROM reminders WHERE health_record_id = ?", record!.id)).toBeUndefined();
+        expect(await db.get("SELECT id FROM audit_log WHERE action = 'test.old_retention'")).toBeUndefined();
     });
 
     it("does not run without an email delivery provider configuration", async () => {
