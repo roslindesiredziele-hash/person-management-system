@@ -49,7 +49,7 @@ personRouterDb.get('/', async (req: Request, res: Response) => {
     const q = search.value;
     if (q) {
         const pattern = likePattern(q);
-        where.push(`(people.name LIKE ? ESCAPE '\\\\' OR people.surname LIKE ? ESCAPE '\\\\' OR COALESCE(people.pet, '') LIKE ? ESCAPE '\\\\')`);
+        where.push(`(people.name LIKE ? ESCAPE '\\' OR people.surname LIKE ? ESCAPE '\\' OR COALESCE(people.pet, '') LIKE ? ESCAPE '\\')`);
         params.push(pattern, pattern, pattern);
     }
 
