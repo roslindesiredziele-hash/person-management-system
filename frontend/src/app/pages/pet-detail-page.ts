@@ -5,8 +5,10 @@ import { FormsModule } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import { Pet } from "../models/pet_model-Front";
 import { HealthRecord, HealthRecordDraft, PetProfile, WeightEntry } from "../models/pet-care";
+import { CreatedPetShareLink, PetShareLink } from "../models/pet-share-link";
 import { PetService } from "../services/pet-service";
 import { PetCareService } from "../services/pet-care-service";
+import { PetShareService } from "../services/pet-share-service";
 
 @Component({
     selector: "app-pet-detail-page",
@@ -19,12 +21,17 @@ export class PetDetailPage {
     private readonly route = inject(ActivatedRoute);
     private readonly petsApi = inject(PetService);
     private readonly careApi = inject(PetCareService);
+    private readonly shareApi = inject(PetShareService);
     protected readonly petId = Number(this.route.snapshot.paramMap.get("id"));
 
     protected readonly pet = signal<Pet | null>(null);
     protected readonly profile = signal<PetProfile | null>(null);
     protected readonly records = signal<HealthRecord[]>([]);
     protected readonly weights = signal<WeightEntry[]>([]);
+    protected readonly shareLinks = signal<PetShareLink[]>([]);
+    protected readonly newShareLink = signal<CreatedPetShareLink | null>(null);
+    protected readonly shareBusy = signal(false);
+    protected shareExpiryDays = 7;
     protected readonly errorMessage = signal("");
     protected readonly successMessage = signal("");
     protected readonly busy = signal(false);
@@ -165,6 +172,37 @@ export class PetDetailPage {
         });
     }
 
+    protected createShareLink(): void {
+        this.shareBusy.set(true);
+        this.clearMessages();
+        this.shareApi.create(this.petId, this.shareExpiryDays).subscribe({
+            next: link => {
+                this.newShareLink.set(link);
+                this.shareLinks.update(items => [{
+                    id: link.id, scope: link.scope, expiresAt: link.expiresAt,
+                    revokedAt: null, lastUsedAt: null, createdAt: new Date().toISOString()
+                }, ...items]);
+                this.shareBusy.set(false);
+                this.successMessage.set("Read-only share link created. Copy it now; the token is shown only once.");
+            },
+            error: failure => this.fail("create share link", failure),
+        });
+    }
+
+    protected revokeShareLink(link: PetShareLink): void {
+        this.shareBusy.set(true);
+        this.shareApi.revoke(this.petId, link.id).subscribe({
+            next: () => {
+                this.shareLinks.update(items => items.map(item =>
+                    item.id === link.id ? { ...item, revokedAt: new Date().toISOString() } : item
+                ));
+                this.shareBusy.set(false);
+                this.successMessage.set("Share link revoked.");
+            },
+            error: failure => this.fail("revoke share link", failure),
+        });
+    }
+
     protected formatWeight(grams: number): string {
         return (grams / 1000).toFixed(2) + " kg";
     }
@@ -198,6 +236,10 @@ export class PetDetailPage {
             next: value => this.weights.set(value),
             error: failure => this.fail("load weights", failure),
         });
+        this.shareApi.list(this.petId).subscribe({
+            next: value => this.shareLinks.set(value),
+            error: failure => this.fail("load share links", failure),
+        });
     }
 
     private blankRecord(): HealthRecordDraft {
@@ -221,6 +263,7 @@ export class PetDetailPage {
 
     private fail(action: string, failure: HttpErrorResponse): void {
         this.busy.set(false);
+        this.shareBusy.set(false);
         const detail = failure.error?.error;
         this.errorMessage.set(detail ? `Unable to ${action}: ${detail}.` : `Unable to ${action}. Please try again.`);
     }
