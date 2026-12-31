@@ -103,15 +103,28 @@ petRouter.get('/species', async (_req: Request, res: Response) => {
 
 petRouter.get('/export.csv', async (_req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
-    const rows = await db.all<{ id: number; name: string; species: string; breed: string | null; age: number | null; ownerId: number; ownerName: string }[]>(
+    const rows = await db.all<{
+        id: number; name: string; species: string; breed: string | null; age: number | null;
+        ownerId: number; ownerName: string; birthDate: string | null; birthDateEstimated: number;
+        sex: string | null; neutered: number | null; microchipNumber: string | null;
+        colour: string | null; status: string; notes: string | null
+    }[]>(
         `SELECT pets.id, pets.name, pets.species, pets.breed, pets.age, pets.owner_id AS ownerId,
-                people.name || ' ' || people.surname AS ownerName
+                people.name || ' ' || people.surname AS ownerName,
+                pets.birth_date AS birthDate, pets.birth_date_estimated AS birthDateEstimated,
+                pets.sex, pets.neutered, pets.microchip_number AS microchipNumber,
+                pets.colour, pets.status, pets.notes
          ${PET_FROM} WHERE pets.created_by = ? OR ? = 'admin' ORDER BY pets.id`,
         [user.id, user.role]
     );
     const csv = toCsv([
-        ["id", "name", "species", "breed", "age", "ownerId", "ownerName"],
-        ...rows.map((row) => [row.id, row.name, row.species, row.breed, row.age, row.ownerId, row.ownerName])
+        ["id", "name", "species", "breed", "legacyAge", "ownerId", "ownerName", "birthDate",
+         "birthDateEstimated", "sex", "neutered", "microchipNumber", "colour", "status", "notes"],
+        ...rows.map((row) => [
+            row.id, row.name, row.species, row.breed, row.age, row.ownerId, row.ownerName,
+            row.birthDate, row.birthDateEstimated, row.sex, row.neutered, row.microchipNumber,
+            row.colour, row.status, row.notes
+        ])
     ]);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.attachment("pets.csv").send(csv);
