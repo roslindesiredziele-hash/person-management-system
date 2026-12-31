@@ -276,7 +276,9 @@ Person age must be an integer from 0 to 130. Pet age is optional and, when provi
 The database contains:
 - people: person records, including the legacy free-text pet field.
 - users: unique case-insensitive usernames and password hashes.
-- pets: structured pet records linked to people.id by a foreign key, including optional profile fields.\n- health_records: dated owner-entered care events linked to pets, including completion state and the generated next-record reference; deleting a pet cascades to its records.\n- weights: dated integer gram measurements linked to pets; one measurement per pet per date.
+- pets: structured pet records linked to people.id by a foreign key, including optional profile fields.
+- health_records: dated owner-entered care events linked to pets, including completion state and the generated next-record reference; deleting a pet cascades to its records.
+- weights: dated integer gram measurements linked to pets; one measurement per pet per date.
 - notification_settings: per-account verified email, timezone and reminder preferences.
 - reminders: deduplicated reminder instances for a care record and due date.
 - email_outbox: queued verification and reminder messages with retry state and idempotency keys.
