@@ -25,7 +25,7 @@ describe("TOTP and recovery-code primitives", () => {
         const codes = generateRecoveryCodes();
         expect(codes).toHaveLength(8);
         expect(new Set(codes).size).toBe(8);
-        expect(codes.every((code) => /^[a-f0-9]{16}$/.test(code))).toBe(true);
+        expect(codes.every((code) => /^[a-f0-9]{32}$/.test(code))).toBe(true);
         expect(hashRecoveryCode(codes[0])).not.toBe(codes[0]);
         expect(hashRecoveryCode(codes[0])).toBe(hashRecoveryCode(codes[0].toUpperCase()));
     });
