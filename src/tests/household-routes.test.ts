@@ -51,10 +51,9 @@ describe("household access", () => {
     it("revokes existing household grants when an administrator transfers ownership", async () => {
         await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
             .send({ username: "household_viewer", role: "viewer" });
-        await authHeader("household_admin");
-        const admin = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", "household_admin");
-        await db.run("UPDATE users SET role = ? WHERE id = ?", ["admin", admin!.id]);
         const adminAuth = await authHeader("household_admin");
+        const admin = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", "household_admin");
+        await db.run("UPDATE users SET role = ?, mfa_enabled = 1 WHERE id = ?", ["admin", admin!.id]);
         const transfer = await request(app).patch(`/api/pets/${petId}/ownership`).set(adminAuth)
             .send({ newOwnerId: admin!.id });
         expect(transfer.status).toBe(204);
