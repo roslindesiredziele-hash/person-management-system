@@ -122,7 +122,7 @@ describe("security schema migration", () => {
         const peopleColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(people)");
         const petColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(pets)");
         expect(userColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
-            "role", "token_version", "mfa_secret_enc", "mfa_enabled", "mfa_recovery_hashes"
+            "role", "token_version", "mfa_secret_enc", "mfa_enabled", "mfa_recovery_hashes", "mfa_last_counter"
         ]));
         expect(peopleColumns.map((column) => column.name)).toContain("created_by");
         expect(petColumns.map((column) => column.name)).toContain("created_by");

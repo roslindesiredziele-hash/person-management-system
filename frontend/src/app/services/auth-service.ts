@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, finalize, map, of, tap } from 'rxjs';
+import { Observable, catchError, map, of, tap } from 'rxjs';
 
 export interface AuthUser {
     id: number;
@@ -81,7 +81,9 @@ export class AuthService {
 
     logout(): void {
         this.http.post<void>('api/auth/logout', {}, { withCredentials: true }).pipe(
-            finalize(() => this._user.set(null)),
+            tap(() => this._user.set(null)),
+            // If the server cannot confirm revocation, keep the UI session state.
+            // Clearing only client state would leave the HttpOnly cookie valid.
             catchError(() => of(undefined))
         ).subscribe();
     }

@@ -48,6 +48,20 @@ describe("persistent rate limiter", () => {
         expect(bucket?.hit_count).toBe(2);
     });
 
+    it("fails closed when the persistent counter store is unavailable", async () => {
+        const limiter = rateLimit(3, 60_000, "auth-store-failure");
+        const response = makeResponse();
+        const next = vi.fn() as unknown as NextFunction;
+        const getSpy = vi.spyOn(db, "get").mockRejectedValueOnce(new Error("database unavailable"));
+        try {
+            await limiter(makeRequest("192.0.2.30", "store_failure_user"), response, next);
+            expect(response.status).toHaveBeenCalledWith(503);
+            expect(next).not.toHaveBeenCalled();
+        } finally {
+            getSpy.mockRestore();
+        }
+    });
+
     it("throttles the same account across different client IP addresses", async () => {
         const username = `account-throttle-${Date.now()}`;
         const limiter = rateLimit(1, 60_000, "auth");

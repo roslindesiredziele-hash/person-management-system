@@ -13,7 +13,7 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Password hashing with Node.js scrypt and breached-password screening using the Pwned Passwords k-anonymity range API.
 - HttpOnly, SameSite session cookies with double-submit CSRF protection.
 - Token-version revocation on logout and MFA security changes.
-- Optional TOTP multi-factor authentication with hashed one-time recovery codes.
+- Optional TOTP multi-factor authentication with hashed one-time recovery codes and replay-protected time-step counters.
 - Persistent SQLite-backed authentication and MFA rate limiting.
 - Security audit events for authentication and record mutations.
 - Ownership-scoped CSV exports with spreadsheet-formula neutralization.
@@ -69,7 +69,7 @@ Start the backend from the repository root:
 npm run dev
 ~~~
 
-The API listens on http://localhost:2000 by default.
+The API listens on http://localhost:2001 by default.
 
 In a second terminal, start Angular:
 
@@ -78,7 +78,7 @@ cd frontend
 npm run dev
 ~~~
 
-The frontend development server listens on http://localhost:4200 and proxies /api requests to the backend at http://localhost:2000.
+The frontend development server listens on http://localhost:4200 and proxies /api requests to the backend at http://localhost:2001.
 
 For a production frontend bundle:
 
@@ -93,7 +93,8 @@ The Angular build is written to frontend/dist/frontend. The backend TypeScript b
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| PORT | 2000 | Express listening port |
+| PORT | 2001 | Express listening port |
+| HOST | 127.0.0.1 outside production; 0.0.0.0 in production | Network interface to bind; set explicitly when deploying behind a container or reverse proxy |
 | DATABASE_PATH | ./data/app.sqlite3 | SQLite database file path; tests use an in-memory database |
 | JWT_SECRET | Random per-process development secret | Required in production; configured secrets must contain at least 32 bytes |
 | JWT_TTL_SECONDS | 28800 | Token lifetime in seconds; valid range is 1–86400 |
@@ -178,7 +179,7 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 
 1. Configure `MFA_ENCRYPTION_KEY` with a 32-byte hexadecimal secret before starting the backend.
 2. While signed in, call `POST /api/auth/mfa/setup` with the CSRF header. The response contains a TOTP secret and an `otpauth://` URI that can be entered into an authenticator app.
-3. Confirm the authenticator code with `POST /api/auth/mfa/enable`. The response contains eight recovery codes; store them securely because they are shown only once.
+3. Confirm the authenticator code with `POST /api/auth/mfa/enable`. The response contains eight one-time recovery codes (new codes contain 128 bits of randomness); store them securely because they are shown only once.
 4. Future password logins return HTTP 202 with an `mfaRequired` flag and short-lived `challengeId`. Complete sign-in with `POST /api/auth/mfa/verify` and either a current six-digit TOTP code or an unused recovery code.
 5. Disable MFA with `POST /api/auth/mfa/disable` after supplying a current TOTP code.
 
@@ -187,15 +188,15 @@ Enabling or disabling MFA increments the account's token version and clears the 
 ### Query parameters
 
 People list:
-- q: search name, surname or legacy pet text.
+- q: search name, surname or legacy pet text (maximum 200 Unicode code points).
 - minAge, maxAge: inclusive age bounds.
 - hasPet=true|false: include/exclude people with a legacy pet value or structured pet.
 - sort=id|name|surname|age.
 - order=asc|desc.
 
 Pets list:
-- q: search pet name, species, breed or owner name.
-- species: case-insensitive species filter.
+- q: search pet name, species, breed or owner name (maximum 200 Unicode code points).
+- species: case-insensitive species filter (maximum 50 Unicode code points).
 - ownerId: filter by person ID.
 - minAge, maxAge: inclusive age bounds.
 - sort=id|name|species|age|owner.
@@ -237,7 +238,7 @@ Example pet payload:
 }
 ~~~
 
-Person age must be a non-negative safe integer. Pet age is optional and, when provided, must be an integer from 0 to 100. Person name and surname, and pet name, species and owner, are required.
+Person age must be an integer from 0 to 130. Pet age is optional and, when provided, must be an integer from 0 to 100. Person name and surname, and pet name, species and owner, are required. Text fields are trimmed and bounded: person name/surname and pet name/breed (1–100 characters), pet species (1–50), and legacy person pet description (1–100). Search queries are limited to 200 Unicode code points. Control characters, bidi formatting controls and unpaired surrogates are rejected.
 
 ## Database design and migration
 
@@ -272,7 +273,7 @@ npm run build
 npm audit --audit-level=moderate
 ~~~
 
-The original application baseline was verified locally on 26 December 2026. Security-hardening changes are being validated incrementally in the dedicated GitHub pull request; do not treat earlier baseline results as validation of the current branch.
+Pull requests run the backend and frontend test suites, TypeScript/Angular production builds, and dependency audits. Treat CI results for the exact commit under review as the validation record; historical baseline results do not validate later changes.
 
 ## Repository structure
 
@@ -299,16 +300,18 @@ person-management-system/
 └── README.md
 ~~~
 
+See [docs/security-review.md](docs/security-review.md) for the threat model, automated attack-oriented coverage, audit retention policy and deployment limitations.
+
 ## Security model and remaining deployment considerations
 
-This remains an academic/portfolio application and has not undergone an independent security audit. The current hardening branch implements these controls:
+This remains an academic/portfolio application and has not undergone an independent security audit. The current application implements these controls:
 
 - **Record ownership:** people and pets have a separate `created_by` account owner. A pet's `owner_id` remains the relationship to a person and is not overwritten by account ownership. The one-time bootstrap assigns historical unowned rows to the initial administrator. Admin-only transfer endpoints explicitly change account ownership and are audited.
 - **Session security:** the API issues an HttpOnly, SameSite=Strict session cookie and a separate readable CSRF cookie. Angular sends the CSRF value in `X-CSRF-Token` for unsafe requests. The session token is no longer returned to frontend JavaScript or stored in localStorage. Production cookies require HTTPS.
 - **Revocation:** each user has a `token_version`; middleware compares it to the signed session claim. Logout and MFA changes increment the version and invalidate earlier sessions for that account.
 - **Rate limiting:** fixed-window counters persist in SQLite and are shared by application processes using the same database file. This is not a distributed store for horizontally scaled hosts with separate databases. Keep the database on reliable storage and configure proxy trust only for known reverse proxies.
 - **Audit trail:** authentication, MFA and person/pet create, update, delete and transfer events are recorded. Administrators can read recent events. Passwords, session tokens and MFA secrets are not written to audit metadata.
-- **MFA:** TOTP secrets are encrypted with AES-256-GCM using `MFA_ENCRYPTION_KEY`; recovery codes are stored as hashes and are returned only once. Administrator-only operations are blocked until the administrator enables MFA. Back up the encryption key securely. Losing it makes stored TOTP secrets unreadable.
+- **MFA:** TOTP secrets are encrypted with AES-256-GCM using `MFA_ENCRYPTION_KEY`; accepted TOTP counters are stored to prevent code replay, recovery codes are stored as hashes and are returned only once. Administrator-only operations are blocked until the administrator enables MFA. Back up the encryption key securely. Losing it makes stored TOTP secrets unreadable.
 - **Breached passwords:** registration checks the Pwned Passwords range API using k-anonymity; only the first five SHA-1 characters are sent. Registration fails closed if the screening service is unavailable. This check is not a guarantee that a password is safe.
 - **Exports and browser policy:** CSV exports quote cells and neutralize spreadsheet formula prefixes. Angular's production build enables automatic CSP generation and disables inline critical CSS; Express adds restrictive CSP and security headers. Review the final deployed response headers and browser console after any frontend dependency or hosting change.
 - **Administrator bootstrap:** bootstrap credentials are supplied to a one-time process through environment variables. Do not store them in shell history or deployment manifests; prefer a temporary secret-injection mechanism. Public registration is disabled by default in production.
@@ -317,7 +320,7 @@ This remains an academic/portfolio application and has not undergone an independ
 
 ## Dependency maintenance
 
-The deprecated sqlite3/sqlite driver chain was replaced with better-sqlite3. The Angular toolchain and lockfiles were updated, and CI runs clean installs plus npm audit --audit-level=moderate for both applications. The final CI verification on 26 December 2026 reported zero audit findings for both dependency trees.
+The deprecated sqlite3/sqlite driver chain was replaced with better-sqlite3. The Angular toolchain and lockfiles were updated, and CI runs clean installs plus npm audit --audit-level=moderate for both applications. Dependency audit results can change over time; consult the CI run for the commit being reviewed rather than relying on historical audit results.
 
 ## License
 

@@ -35,6 +35,15 @@ describe('AuthService', () => {
     expect(auth.isLoggedIn()).toBe(false);
   });
 
+  it('keeps the session state when server-side logout fails', () => {
+    const auth = setUp();
+    auth.login('ada', 'secret-password').subscribe();
+    httpTesting.expectOne('api/auth/login').flush({ user: { id: 1, username: 'ada', role: 'user' } });
+    auth.logout();
+    httpTesting.expectOne('api/auth/logout').flush({}, { status: 503, statusText: 'Service Unavailable' });
+    expect(auth.isLoggedIn()).toBe(true);
+  });
+
   it('registers a user and starts a cookie session', () => {
     const auth = setUp();
     auth.register('grace', 'another-password').subscribe();

@@ -200,6 +200,9 @@ export async function migrateSecuritySchema(
         if (!userColumns.has("mfa_recovery_hashes")) {
             await database.exec("ALTER TABLE users ADD COLUMN mfa_recovery_hashes TEXT");
         }
+        if (!userColumns.has("mfa_last_counter")) {
+            await database.exec("ALTER TABLE users ADD COLUMN mfa_last_counter INTEGER CHECK (mfa_last_counter IS NULL OR mfa_last_counter >= 0)");
+        }
 
         const peopleColumns = await columns("people");
         if (!peopleColumns.has("created_by")) {
@@ -239,6 +242,7 @@ export async function migrateSecuritySchema(
                 consumed_at INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_mfa_challenges_expiry ON mfa_login_challenges(expires_at);
+            CREATE INDEX IF NOT EXISTS idx_mfa_challenges_consumed_at ON mfa_login_challenges(consumed_at);
         `);
         await database.exec("COMMIT");
     } catch (error) {

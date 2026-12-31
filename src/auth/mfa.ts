@@ -80,19 +80,32 @@ function totpAt(secret: string, counter: number): string {
     return String(binary % 1_000_000).padStart(6, "0");
 }
 
-export function verifyTotp(secret: string, supplied: string, now = Date.now()): boolean {
-    if (!/^\d{6}$/.test(supplied)) return false;
-    const counter = Math.floor(now / 30_000);
+/**
+ * Returns the matched moving counter, or null when the code is invalid.
+ * Returning the counter lets callers atomically reject TOTP replay.
+ */
+export function getTotpCounter(secret: string, supplied: string, now = Date.now()): number | null {
+    if (!/^\d{6}$/.test(supplied)) return null;
+    const current = Math.floor(now / 30_000);
+    const actual = Buffer.from(supplied);
+    let matched: number | null = null;
     for (const drift of [-1, 0, 1]) {
-        const expected = Buffer.from(totpAt(secret, counter + drift));
-        const actual = Buffer.from(supplied);
-        if (expected.length === actual.length && timingSafeEqual(expected, actual)) return true;
+        const candidate = current + drift;
+        if (candidate < 0) continue;
+        const expected = Buffer.from(totpAt(secret, candidate));
+        if (expected.length === actual.length && timingSafeEqual(expected, actual)) {
+            matched = matched === null ? candidate : Math.max(matched, candidate);
+        }
     }
-    return false;
+    return matched;
+}
+
+export function verifyTotp(secret: string, supplied: string, now = Date.now()): boolean {
+    return getTotpCounter(secret, supplied, now) !== null;
 }
 
 export function generateRecoveryCodes(count = 8): string[] {
-    return Array.from({ length: count }, () => randomBytes(8).toString("hex"));
+    return Array.from({ length: count }, () => randomBytes(16).toString("hex"));
 }
 
 export function hashRecoveryCode(code: string): string {

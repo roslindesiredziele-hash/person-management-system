@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import app from '../server.ts';
 
@@ -27,9 +27,9 @@ function base32Decode(secret: string): Buffer {
     return Buffer.from(output);
 }
 
-function currentTotp(secret: string): string {
+function currentTotp(secret: string, stepOffset = 0): string {
     const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + stepOffset));
     const digest = createHmac('sha1', base32Decode(secret)).update(counter).digest();
     const offset = digest[digest.length - 1] & 15;
     const binary = ((digest[offset] & 127) << 24) | ((digest[offset + 1] & 255) << 16) |
@@ -38,6 +38,10 @@ function currentTotp(secret: string): string {
 }
 
 describe('authentication', () => {
+    beforeEach(async () => {
+        const { db } = await import('../db.ts');
+        await db.run('UPDATE rate_limit_buckets SET window_start = 0, hit_count = 0');
+    });
     afterEach(() => vi.unstubAllEnvs());
     it('registers a user and sets an HttpOnly session cookie accepted by /me', async () => {
         const res = await request(app).post('/api/auth/register').send({ username: 'ada_l', password: 'analytical-engine' });
@@ -115,10 +119,144 @@ describe('authentication', () => {
         expect(getSetCookies(login)).toHaveLength(0);
 
         const verified = await request(app).post('/api/auth/mfa/verify')
-            .send({ challengeId: login.body.challengeId, code: currentTotp(secret) });
+            .send({ challengeId: login.body.challengeId, code: currentTotp(secret, 1) });
         expect(verified.status).toBe(200);
         expect(verified.body.user.username).toBe('mfa_user');
         expect(getSetCookies(verified).some((value) => value.startsWith('pms_session='))).toBe(true);
+    });
+
+    it('allows only one concurrent MFA enable operation', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const auth = await authHeader('mfa_enable_race');
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
+        expect(setup.status).toBe(200);
+        const code = currentTotp(setup.body.secret);
+        const [first, second] = await Promise.all([
+            request(app).post('/api/auth/mfa/enable').set(auth).send({ code }),
+            request(app).post('/api/auth/mfa/enable').set(auth).send({ code })
+        ]);
+        const statuses = [first.status, second.status];
+        expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+        expect(statuses.some((status) => status !== 200)).toBe(true);
+    });
+
+    it('rejects a session after its token version is revoked', async () => {
+        const registration = await request(app).post('/api/auth/register')
+            .send({ username: 'revoked_session', password: 'valid-password-1' });
+        expect(registration.status).toBe(201);
+        const auth = session(registration);
+        const { db } = await import('../db.ts');
+        await db.run("UPDATE users SET token_version = token_version + 1 WHERE username = ?", 'revoked_session');
+        expect((await request(app).get('/api/auth/me').set(auth)).status).toBe(401);
+    });
+
+    it('allows a recovery code to be consumed by only one concurrent MFA login', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const { db } = await import('../db.ts');
+        const auth = await authHeader('mfa_race_user');
+        const account = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", 'mfa_race_user');
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
+        expect(setup.status).toBe(200);
+        const enabled = await request(app).post('/api/auth/mfa/enable')
+            .set(auth).send({ code: currentTotp(setup.body.secret) });
+        expect(enabled.status).toBe(200);
+        const recoveryCode = enabled.body.recoveryCodes[0] as string;
+
+        await db.run(
+            "INSERT INTO mfa_login_challenges (challenge_hash, user_id, expires_at) VALUES (?, ?, ?)",
+            ['expired-challenge-test-hash', account!.id, Date.now() - 1]
+        );
+        const [loginA, loginB] = await Promise.all([
+            request(app).post('/api/auth/login').send({ username: 'mfa_race_user', password: 'correct horse battery' }),
+            request(app).post('/api/auth/login').send({ username: 'mfa_race_user', password: 'correct horse battery' })
+        ]);
+        expect(loginA.status).toBe(202);
+        expect(loginB.status).toBe(202);
+        expect(await db.get("SELECT challenge_hash FROM mfa_login_challenges WHERE challenge_hash = ?", 'expired-challenge-test-hash')).toBeUndefined();
+
+        const [verifyA, verifyB] = await Promise.all([
+            request(app).post('/api/auth/mfa/verify').send({ challengeId: loginA.body.challengeId, code: recoveryCode }),
+            request(app).post('/api/auth/mfa/verify').send({ challengeId: loginB.body.challengeId, code: recoveryCode })
+        ]);
+        expect([verifyA.status, verifyB.status].sort((a, b) => a - b)).toEqual([200, 401]);
+        const remaining = await db.get<{ mfa_recovery_hashes: string }>(
+            "SELECT mfa_recovery_hashes FROM users WHERE username = ?", 'mfa_race_user'
+        );
+        expect(JSON.parse(remaining!.mfa_recovery_hashes)).toHaveLength(7);
+    });
+
+    it('rejects reuse of one TOTP counter across separate MFA challenges', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const auth = await authHeader('mfa_totp_race');
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
+        expect(setup.status).toBe(200);
+        const secret = setup.body.secret as string;
+        const enabled = await request(app).post('/api/auth/mfa/enable')
+            .set(auth).send({ code: currentTotp(secret) });
+        expect(enabled.status).toBe(200);
+
+        const [loginA, loginB] = await Promise.all([
+            request(app).post('/api/auth/login').send({ username: 'mfa_totp_race', password: 'correct horse battery' }),
+            request(app).post('/api/auth/login').send({ username: 'mfa_totp_race', password: 'correct horse battery' })
+        ]);
+        expect(loginA.status).toBe(202);
+        expect(loginB.status).toBe(202);
+        const code = currentTotp(secret, 1);
+        const [verifyA, verifyB] = await Promise.all([
+            request(app).post('/api/auth/mfa/verify').send({ challengeId: loginA.body.challengeId, code }),
+            request(app).post('/api/auth/mfa/verify').send({ challengeId: loginB.body.challengeId, code })
+        ]);
+        expect([verifyA.status, verifyB.status].sort((a, b) => a - b)).toEqual([200, 401]);
+    });
+
+    it('does not allow an MFA login challenge to be reused', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const auth = await authHeader('mfa_replay_user');
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
+        expect(setup.status).toBe(200);
+        const enabled = await request(app).post('/api/auth/mfa/enable')
+            .set(auth).send({ code: currentTotp(setup.body.secret) });
+        expect(enabled.status).toBe(200);
+
+        const login = await request(app).post('/api/auth/login')
+            .send({ username: 'mfa_replay_user', password: 'correct horse battery' });
+        expect(login.status).toBe(202);
+        const payload = { challengeId: login.body.challengeId, code: currentTotp(setup.body.secret, 1) };
+        expect((await request(app).post('/api/auth/mfa/verify').send(payload)).status).toBe(200);
+        expect((await request(app).post('/api/auth/mfa/verify').send(payload)).status).toBe(401);
+    });
+
+    it('returns JSON errors for malformed and oversized JSON bodies', async () => {
+        const malformed = await request(app).post('/api/auth/register')
+            .set('Content-Type', 'application/json').send('{"username":');
+        expect(malformed.status).toBe(400);
+        expect(malformed.headers['content-type']).toContain('application/json');
+
+        const oversizedBody = JSON.stringify({
+            username: 'oversized_body',
+            password: 'valid-password-1',
+            extra: 'x'.repeat(17 * 1024)
+        });
+        const oversized = await request(app).post('/api/auth/register')
+            .set('Content-Type', 'application/json').send(oversizedBody);
+        expect(oversized.status).toBe(413);
+        expect(oversized.body).toEqual({ error: 'request body too large' });
+    });
+
+    it('denies requests for static dotfiles', async () => {
+        const response = await request(app).get('/.env');
+        expect([403, 404]).toContain(response.status);
+    });
+
+    it('returns JSON for unknown API routes', async () => {
+        const response = await request(app).get('/api/not-a-real-endpoint');
+        expect(response.status).toBe(404);
+        expect(response.headers['content-type']).toContain('application/json');
+        expect(response.body).toEqual({ error: 'Not found' });
     });
 
     it('rejects explicit cross-origin login and registration attempts', async () => {

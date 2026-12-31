@@ -4,7 +4,7 @@ import type { PersonDb } from "../models/person_model.ts";
 import type { PetDb } from "../models/pet_model.ts";
 import { db } from "../db.ts";
 import { requireAdmin, requireAuth } from "../auth/middleware.ts";
-import { parsePersonInput } from "../validation.ts";
+import { parsePersonInput, parseSearchText } from "../validation.ts";
 import { writeAuditLog } from "../security/audit.ts";
 import { toCsv } from "../security/export-safety.ts";
 import {
@@ -40,7 +40,13 @@ personRouterDb.get('/', async (req: Request, res: Response) => {
     where.push(scope.sql);
     const params: (string | number)[] = [...scope.params];
 
-    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const search = parseSearchText(req.query.q);
+    if (!search.ok) {
+        res.status(400).json({ error: search.error });
+        return;
+    }
+
+    const q = search.value;
     if (q) {
         const pattern = likePattern(q);
         where.push(`(people.name LIKE ? ESCAPE '\\' OR people.surname LIKE ? ESCAPE '\\' OR COALESCE(people.pet, '') LIKE ? ESCAPE '\\')`);
