@@ -188,15 +188,15 @@ Enabling or disabling MFA increments the account's token version and clears the 
 ### Query parameters
 
 People list:
-- q: search name, surname or legacy pet text.
+- q: search name, surname or legacy pet text (maximum 200 Unicode code points).
 - minAge, maxAge: inclusive age bounds.
 - hasPet=true|false: include/exclude people with a legacy pet value or structured pet.
 - sort=id|name|surname|age.
 - order=asc|desc.
 
 Pets list:
-- q: search pet name, species, breed or owner name.
-- species: case-insensitive species filter.
+- q: search pet name, species, breed or owner name (maximum 200 Unicode code points).
+- species: case-insensitive species filter (maximum 50 Unicode code points).
 - ownerId: filter by person ID.
 - minAge, maxAge: inclusive age bounds.
 - sort=id|name|species|age|owner.
