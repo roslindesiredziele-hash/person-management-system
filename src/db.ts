@@ -386,6 +386,9 @@ export async function migrateOperationsPrivacySchema(
                 updated_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
 
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_settings_email
+                ON notification_settings(email COLLATE NOCASE);
+
             CREATE TABLE IF NOT EXISTS reminders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
