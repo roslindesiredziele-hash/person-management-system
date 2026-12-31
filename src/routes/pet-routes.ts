@@ -25,10 +25,22 @@ const SORT_COLUMNS = {
     owner: 'people.surname COLLATE NOCASE',
 };
 
+async function petAccess(id: number, user: SessionUser, write = false): Promise<"owner" | "editor" | "viewer" | null> {
+    const pet = await db.get<{ created_by: number }>("SELECT created_by FROM pets WHERE id = ?", id);
+    if (!pet) return null;
+    if (user.role === "admin" || pet.created_by === user.id) return "owner";
+    const member = await db.get<{ role: "editor" | "viewer" }>(
+        "SELECT role FROM pet_household_members WHERE pet_id = ? AND user_id = ? AND revoked_at IS NULL",
+        [id, user.id]
+    );
+    if (!member || (write && member.role !== "editor")) return null;
+    return member.role;
+}
+
 async function findPet(id: number, user: SessionUser): Promise<PetDb | undefined> {
     return db.get<PetDb>(
-        `${PET_COLUMNS} ${PET_FROM} WHERE pets.id = ? AND (pets.created_by = ? OR ? = 'admin')`,
-        [id, user.id, user.role]
+        `${PET_COLUMNS} ${PET_FROM} WHERE pets.id = ? AND (pets.created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pets.id AND m.user_id = ? AND m.revoked_at IS NULL))`,
+        [id, user.id, user.role, user.id]
     );
 }
 

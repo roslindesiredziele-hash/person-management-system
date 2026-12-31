@@ -91,6 +91,8 @@ describe("medication courses and dose records", () => {
 
 describe("private pet documents", () => {
     it("accepts supported files and enforces access for download and deletion", async () => {
+        await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
+            .send({ username: "household_viewer", role: "viewer" });
         const png = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
         const uploaded = await request(app).post(`/api/pets/${petId}/documents`).set(ownerAuth)
             .attach("file", png, { filename: "../private scan.png", contentType: "image/png" });
