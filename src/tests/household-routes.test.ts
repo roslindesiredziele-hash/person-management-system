@@ -77,21 +77,22 @@ describe("household access", () => {
         expect((await request(app).post(`/api/dashboard/records/${record!.id}/complete`).set(viewerAuth)).status).toBe(200);
     });
     it("keeps shared records when an editor account is deleted", async () => {
+        const deleteEditorAuth = await authHeader("household_delete_editor");
         await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
-            .send({ username: "household_editor", role: "editor" });
-        const course = await request(app).post(`/api/pets/${petId}/medication-courses`).set(editorAuth)
+            .send({ username: "household_delete_editor", role: "editor" });
+        const course = await request(app).post(`/api/pets/${petId}/medication-courses`).set(deleteEditorAuth)
             .send({ medicationName: "Shared course", startOn: "2026-12-01" });
         expect(course.status).toBe(201);
         const png = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
-        const upload = await request(app).post(`/api/pets/${petId}/documents`).set(editorAuth)
+        const upload = await request(app).post(`/api/pets/${petId}/documents`).set(deleteEditorAuth)
             .attach("file", png, { filename: "shared.png", contentType: "image/png" });
         expect(upload.status).toBe(201);
-        const deleted = await request(app).delete("/api/account").set(editorAuth).send({ password: "correct horse battery" });
+        const deleted = await request(app).delete("/api/account").set(deleteEditorAuth).send({ password: "correct horse battery" });
         expect(deleted.status).toBe(204);
         expect((await request(app).get(`/api/pets/${petId}/medication-courses`).set(ownerAuth)).body).toHaveLength(1);
         expect((await request(app).get(`/api/pets/${petId}/documents`).set(ownerAuth)).body).toHaveLength(1);
         const members = await request(app).get(`/api/pets/${petId}/household`).set(ownerAuth);
-        expect(members.body.members.some((member: { username: string }) => member.username === "household_editor")).toBe(false);
+        expect(members.body.members.some((member: { username: string }) => member.username === "household_delete_editor")).toBe(false);
     });
     it("allows only the owner to manage membership", async () => {
         await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
