@@ -68,6 +68,7 @@ describe("account deletion", () => {
             userId
         );
         await request(app).post(`/api/pets/${petId}/share-links`).set(auth).send({});
+        const calendarFeed = await request(app).post("/api/calendar/feeds").set(auth).send({});
 
         expect((await request(app).delete("/api/account").set(auth).send({})).status).toBe(400);
         expect((await request(app).delete("/api/account").set(auth).send({ password: "wrong password" })).status).toBe(401);
@@ -80,6 +81,7 @@ describe("account deletion", () => {
         expect(await db.get("SELECT id FROM pets WHERE id = ?", petId)).toBeUndefined();
         expect(await db.get("SELECT id FROM health_records WHERE pet_id = ?", petId)).toBeUndefined();
         expect(await db.get("SELECT id FROM weights WHERE pet_id = ?", petId)).toBeUndefined();
+        expect(await db.get("SELECT id FROM calendar_feeds WHERE id = ?", calendarFeed.body.id)).toBeUndefined();
         const audit = await db.get<{ actor_user_id: number | null }>(
             "SELECT actor_user_id FROM audit_log WHERE action = 'privacy.account_deleted' AND entity_id = ? ORDER BY id DESC LIMIT 1",
             userId
