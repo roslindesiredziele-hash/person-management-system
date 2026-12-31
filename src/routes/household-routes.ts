@@ -42,6 +42,11 @@ function text(value: unknown, max: number): string | null {
     const result = value.trim();
     return result.length > 0 && result.length <= max && !/[\u0000-\u001f\u007f-\u009f]/u.test(result) ? result : null;
 }
+function multilineText(value: unknown, max: number): string | null {
+    if (typeof value !== "string") return null;
+    const result = value.trim();
+    return result.length > 0 && result.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(result) ? result : null;
+}
 function date(value: unknown): value is string {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const d = new Date(value + "T00:00:00.000Z");
@@ -77,10 +82,71 @@ function multipartFile(body: Buffer, contentType: string): { filename: string; d
     if (!/^--\r\n?$/.test(trailing) && trailing !== "--") return null;
     return { filename: safeOriginalName(disposition[1]), declaredType: type[1].trim().toLowerCase(), bytes: body.subarray(dataStart, next) };
 }
+function crc32(bytes: Buffer): number {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+function validPng(bytes: Buffer): boolean {
+    const signature = Buffer.from([137,80,78,71,13,10,26,10]);
+    if (bytes.length < 45 || !bytes.subarray(0, 8).equals(signature)) return false;
+    let offset = 8, sawHeader = false, sawData = false, sawEnd = false;
+    while (offset + 12 <= bytes.length) {
+        const length = bytes.readUInt32BE(offset);
+        if (length > bytes.length - offset - 12) return false;
+        const type = bytes.toString("ascii", offset + 4, offset + 8);
+        const expectedCrc = bytes.readUInt32BE(offset + 8 + length);
+        if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== expectedCrc) return false;
+        if (!sawHeader && (type !== "IHDR" || length !== 13)) return false;
+        if (type === "IHDR") {
+            if (sawHeader || bytes.readUInt32BE(offset + 8) === 0 || bytes.readUInt32BE(offset + 12) === 0) return false;
+            sawHeader = true;
+        }
+        if (type === "IDAT" && length > 0) sawData = true;
+        if (type === "IEND") {
+            if (length !== 0 || !sawData) return false;
+            sawEnd = true; offset += 12; break;
+        }
+        offset += length + 12;
+    }
+    return sawHeader && sawData && sawEnd && offset === bytes.length;
+}
+function validJpeg(bytes: Buffer): boolean {
+    if (bytes.length < 16 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) return false;
+    let offset = 2, sawFrame = false;
+    while (offset < bytes.length - 2) {
+        if (bytes[offset] !== 0xff) return false;
+        while (bytes[offset] === 0xff) offset++;
+        const marker = bytes[offset++];
+        if (marker === 0xda) {
+            if (!sawFrame || offset + 2 > bytes.length - 2) return false;
+            const length = bytes.readUInt16BE(offset);
+            return length >= 6 && offset + length <= bytes.length - 2;
+        }
+        if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) continue;
+        if (offset + 2 > bytes.length - 2) return false;
+        const length = bytes.readUInt16BE(offset);
+        if (length < 2 || offset + length > bytes.length - 2) return false;
+        if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)) {
+            if (length < 8 || bytes.readUInt16BE(offset + 3) === 0 || bytes.readUInt16BE(offset + 5) === 0) return false;
+            sawFrame = true;
+        }
+        offset += length;
+    }
+    return false;
+}
+function validPdf(bytes: Buffer): boolean {
+    if (bytes.length < 32 || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") return false;
+    const tail = bytes.subarray(Math.max(0, bytes.length - 2048)).toString("latin1");
+    return tail.includes("startxref") && tail.includes("%%EOF");
+}
 function detectType(bytes: Buffer): "application/pdf" | "image/jpeg" | "image/png" | null {
-    if (bytes.length >= 5 && bytes.subarray(0, 5).toString("ascii") === "%PDF-") return "application/pdf";
-    if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return "image/png";
-    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+    if (validPdf(bytes)) return "application/pdf";
+    if (validPng(bytes)) return "image/png";
+    if (validJpeg(bytes)) return "image/jpeg";
     return null;
 }
 
@@ -148,7 +214,7 @@ householdRouter.get("/:petId/medication-courses", async (req: Request, res: Resp
 householdRouter.post("/:petId/medication-courses", async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId), user = res.locals.user as User;
     const medicationName = text(req.body?.medicationName, 120);
-    const instructions = req.body?.instructions == null || req.body.instructions === "" ? null : text(req.body.instructions, 2000);
+    const instructions = req.body?.instructions == null || req.body.instructions === "" ? null : multilineText(req.body.instructions, 2000);
     const startOn = req.body?.startOn, endOn = req.body?.endOn == null || req.body.endOn === "" ? null : req.body.endOn;
     if (petId === null || !medicationName || (req.body?.instructions != null && req.body.instructions !== "" && !instructions) ||
         !date(startOn) || (endOn !== null && (!date(endOn) || endOn < startOn))) {
@@ -295,13 +361,16 @@ householdRouter.post("/:petId/documents", rateLimit(10, 60 * 60 * 1000, "pet-doc
     const target = path.join(DOCUMENT_ROOT, storageKey);
     await writeFile(target, parsed.bytes, { flag: "wx", mode: 0o600 });
     try {
+        await db.exec("BEGIN IMMEDIATE");
         const row = await db.get<{ id: number }>(
             "INSERT INTO pet_documents (pet_id, storage_key, original_name, media_type, size_bytes, uploaded_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
             [petId, storageKey, parsed.filename, mediaType, parsed.bytes.length, user.id]
         );
         await writeAuditLog(user.id, "pet.document.upload", "pet_document", row!.id, { petId, mediaType, sizeBytes: parsed.bytes.length }, req.ip ?? null);
+        await db.exec("COMMIT");
         res.status(201).json({ id: row!.id, petId, filename: parsed.filename, mediaType, sizeBytes: parsed.bytes.length, createdAt: new Date().toISOString() });
     } catch (error) {
+        await db.exec("ROLLBACK").catch(() => undefined);
         await unlink(target).catch(() => undefined);
         throw error;
     }
@@ -338,7 +407,7 @@ householdRouter.get("/:petId/documents/:documentId/download", async (req: Reques
     res.set({
         "Content-Type": doc.media_type,
         "Content-Length": String(bytes.length),
-        "Content-Disposition": `attachment; filename="document-\${documentId}"`,
+        "Content-Disposition": `attachment; filename="document-${documentId}"`,
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
         "Content-Security-Policy": "default-src 'none'; sandbox"

@@ -162,6 +162,19 @@ describe("private pet documents", () => {
         expect((await request(app).delete(`/api/pets/${petId}/documents/${documentId}`).set(ownerAuth)).status).toBe(204);
     });
 
+    it("rolls back the document row when audit logging fails", async () => {
+        await db.exec("CREATE TRIGGER fail_document_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'pet.document.upload' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+        try {
+            const upload = await request(app).post(`/api/pets/${petId}/documents`).set(ownerAuth)
+                .attach("file", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==", "base64"), { filename: "audit-failure.png", contentType: "image/png" });
+            expect(upload.status).toBe(500);
+            const row = await db.get<{ count: number }>("SELECT COUNT(*) AS count FROM pet_documents WHERE pet_id = ?", petId);
+            expect(row?.count).toBe(0);
+        } finally {
+            await db.exec("DROP TRIGGER IF EXISTS fail_document_audit");
+        }
+    });
+
     it("rejects files whose signature and declared MIME type are not allowed", async () => {
         const uploaded = await request(app).post(`/api/pets/${petId}/documents`).set(ownerAuth)
             .attach("file", Buffer.from("<html>not a PDF</html>"), { filename: "malware.pdf", contentType: "application/pdf" });

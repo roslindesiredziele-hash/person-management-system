@@ -1,5 +1,5 @@
 import { DatePipe } from "@angular/common";
-import { HttpErrorResponse } from "@angular/common/http";
+import { HttpClient, HttpErrorResponse } from "@angular/common/http";
 import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
@@ -19,6 +19,7 @@ import { PetShareService } from "../services/pet-share-service";
 })
 export class PetDetailPage {
     private readonly route = inject(ActivatedRoute);
+    private readonly http = inject(HttpClient);
     private readonly petsApi = inject(PetService);
     private readonly careApi = inject(PetCareService);
     private readonly shareApi = inject(PetShareService);
