@@ -6,6 +6,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { db } from "../db.ts";
 import { requireAuth } from "../auth/middleware.ts";
+import { rateLimit } from "../auth/rate-limit.ts";
 import { parseId } from "../query.ts";
 import { writeAuditLog } from "../security/audit.ts";
 
@@ -276,7 +277,7 @@ householdRouter.get("/:petId/medication-courses/:courseId/doses", async (req: Re
 
 /* Multipart is parsed as a bounded raw body so the request cannot write outside
    the private storage directory. Only one file part is accepted. */
-householdRouter.post("/:petId/documents", express.raw({ type: "multipart/form-data", limit: "11mb" }), async (req: Request, res: Response) => {
+householdRouter.post("/:petId/documents", rateLimit(10, 60 * 60 * 1000, "pet-document-upload"), express.raw({ type: "multipart/form-data", limit: "11mb" }), async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId), user = res.locals.user as User;
     if (petId === null) { res.status(400).json({ error: "Invalid pet id" }); return; }
     if (!await petAccess(petId, user, true)) { res.status(404).json({ error: "Pet not found or write access denied" }); return; }
