@@ -47,6 +47,13 @@ describe('GET /api/persons', () => {
         expect(res.body.map((p: { name: string }) => p.name)).toEqual(['Ann']);
     });
 
+    it('rejects invalid search text and accepts the maximum search length', async () => {
+        expect((await request(app).get('/api/persons').set(auth).query({ q: 'x'.repeat(201) })).status).toBe(400);
+        expect((await request(app).get('/api/persons').set(auth).query({ q: 'bad\\nquery' })).status).toBe(400);
+        expect((await request(app).get('/api/persons').set(auth).query({ q: ['one', 'two'] })).status).toBe(400);
+        expect((await request(app).get('/api/persons').set(auth).query({ q: 'x'.repeat(200) })).status).toBe(200);
+    });
+
     it('sorts and paginates, reporting the total in a header', async () => {
         for (let i = 1; i <= 5; i++) {
             await addPerson({ name: `Person${i}`, surname: 'Example', age: 20 + i });
