@@ -30,7 +30,7 @@
   <section class="card">
     <h2>Medication courses</h2>
     <p>Record the medication name and owner-entered instructions. This feature does not recommend medication or dosage.</p>
-    @if (household()?.currentRole !== "viewer") {
+    @if (canWrite()) {
     <form (ngSubmit)="addCourse()">
       <label>Medication name <input name="medicationName" [(ngModel)]="course.medicationName" maxlength="120" required></label>
       <label>Instructions <textarea name="instructions" [(ngModel)]="course.instructions" maxlength="2000"></textarea></label>
@@ -47,13 +47,13 @@
           <div><strong>{{ item.medicationName }}</strong><span>{{ item.startOn }} — {{ item.endOn || 'Ongoing' }}</span>
             @if (item.instructions) { <p>{{ item.instructions }}</p> }
           </div>
-          <div class="actions"><button type="button" (click)="selectCourse(item)">View doses</button><button type="button" class="danger" (click)="removeCourse(item)">Delete</button></div>
+          <div class="actions"><button type="button" (click)="selectCourse(item)">View doses</button>@if (canWrite()) { <button type="button" class="danger" (click)="removeCourse(item)">Delete</button> }</div>
         </li>
       } @empty { <li>No medication courses recorded.</li> }
     </ul>
     @if (selectedCourseId() !== null) {
       <h3>Dose records</h3>
-      @if (household()?.currentRole !== "viewer") {
+      @if (canWrite()) {
       <form (ngSubmit)="addDose()">
         <label>Scheduled at <input type="datetime-local" name="scheduledAt" [(ngModel)]="dose.scheduledAt" required></label>
         <label>Amount / unit <input name="amount" [(ngModel)]="dose.amount" maxlength="80" required></label>
@@ -65,7 +65,7 @@
       <ul>
         @for (item of doses(); track item.id) {
           <li><span>{{ item.scheduledAt | date:'medium' }} · {{ item.amount }} · {{ item.administeredAt ? ('Administered ' + (item.administeredAt | date:'short')) : 'Not marked administered' }}</span>
-            <button type="button" class="danger" (click)="removeDose(item)">Delete</button>
+            @if (canWrite()) { <button type="button" class="danger" (click)="removeDose(item)">Delete</button> }
           </li>
         } @empty { <li>No dose records for this course.</li> }
       </ul>
@@ -75,7 +75,7 @@
   <section class="card">
     <h2>Private documents</h2>
     <p>PDF, PNG and JPEG files up to 10 MiB. Files are stored outside the public web root.</p>
-    @if (household()?.currentRole !== "viewer") {
+    @if (canWrite()) {
     <form (ngSubmit)="upload()">
       <label>Choose document <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" (change)="chooseFile($event)"></label>
       <button type="submit" [disabled]="!selectedFile">Upload document</button>
@@ -84,7 +84,7 @@
     <ul>
       @for (item of documents(); track item.id) {
         <li><span>{{ item.filename }} · {{ (item.sizeBytes / 1024).toFixed(1) }} KiB</span>
-          <div class="actions"><button type="button" (click)="download(item)">Download</button><button type="button" class="danger" (click)="removeDocument(item)">Delete</button></div>
+          <div class="actions"><button type="button" (click)="download(item)">Download</button>@if (canWrite()) { <button type="button" class="danger" (click)="removeDocument(item)">Delete</button> }</div>
         </li>
       } @empty { <li>No documents uploaded.</li> }
     </ul>

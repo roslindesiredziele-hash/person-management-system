@@ -1,5 +1,5 @@
 import { DatePipe } from "@angular/common";
-import { HttpErrorResponse } from "@angular/common/http";
+import { HttpClient, HttpErrorResponse } from "@angular/common/http";
 import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
@@ -19,6 +19,7 @@ import { PetShareService } from "../services/pet-share-service";
 })
 export class PetDetailPage {
     private readonly route = inject(ActivatedRoute);
+    private readonly http = inject(HttpClient);
     private readonly petsApi = inject(PetService);
     private readonly careApi = inject(PetCareService);
     private readonly shareApi = inject(PetShareService);
@@ -29,6 +30,15 @@ export class PetDetailPage {
     protected readonly records = signal<HealthRecord[]>([]);
     protected readonly weights = signal<WeightEntry[]>([]);
     protected readonly shareLinks = signal<PetShareLink[]>([]);
+    protected readonly currentRole = signal<"owner" | "editor" | "viewer" | null>(null);
+
+    protected canWrite(): boolean {
+        return this.currentRole() === "owner" || this.currentRole() === "editor";
+    }
+
+    protected canManageShareLinks(): boolean {
+        return this.currentRole() === "owner";
+    }
     protected readonly newShareLink = signal<CreatedPetShareLink | null>(null);
     protected readonly shareBusy = signal(false);
     protected shareExpiryDays = 7;
@@ -241,9 +251,17 @@ export class PetDetailPage {
             next: value => this.weights.set(value),
             error: failure => this.fail("load weights", failure),
         });
-        this.shareApi.list(this.petId).subscribe({
-            next: value => this.shareLinks.set(value),
-            error: failure => this.fail("load share links", failure),
+        this.http.get<{ currentRole: "owner" | "editor" | "viewer" }>("api/pets/" + this.petId + "/household").subscribe({
+            next: household => {
+                this.currentRole.set(household.currentRole);
+                if (household.currentRole === "owner") {
+                    this.shareApi.list(this.petId).subscribe({
+                        next: value => this.shareLinks.set(value),
+                        error: failure => this.fail("load share links", failure),
+                    });
+                }
+            },
+            error: failure => this.fail("load household access", failure),
         });
     }
 

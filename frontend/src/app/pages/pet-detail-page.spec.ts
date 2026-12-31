@@ -36,6 +36,7 @@ describe("PetDetailPage", () => {
         http.expectOne("api/pets/7/weights").flush([
             { id: 1, petId: 7, measuredOn: "2026-01-15", weightGrams: 12500 }
         ]);
+        http.expectOne("api/pets/7/household").flush({ owner: { userId: 1, username: "owner" }, members: [], currentRole: "owner" });
         http.expectOne("api/pets/7/share-links").flush([]);
         fixture.detectChanges();
     });

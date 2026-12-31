@@ -28,10 +28,15 @@ export class PetSharedCarePage {
     protected readonly error = signal("");
     protected readonly message = signal("");
     protected readonly busy = signal(false);
+
+    protected canWrite(): boolean {
+        const role = this.household()?.currentRole;
+        return role === "owner" || role === "editor";
+    }
     protected username = "";
     protected role: "editor" | "viewer" = "viewer";
     protected course = { medicationName: "", instructions: "", startOn: new Date().toISOString().slice(0, 10), endOn: "" };
-    protected dose = { scheduledAt: new Date().toISOString().slice(0, 16), amount: "", administeredAt: "", notes: "" };
+    protected dose = { scheduledAt: this.localDateTimeNow(), amount: "", administeredAt: "", notes: "" };
     protected selectedFile: File | null = null;
 
     constructor() {
@@ -98,7 +103,7 @@ export class PetSharedCarePage {
             administeredAt: this.dose.administeredAt ? new Date(this.dose.administeredAt).toISOString() : null,
             notes: this.dose.notes || null,
         }).subscribe({
-            next: value => { this.doses.update(items => [...items, value]); this.dose = { scheduledAt: new Date().toISOString().slice(0, 16), amount: "", administeredAt: "", notes: "" }; this.message.set("Dose record added."); },
+            next: value => { this.doses.update(items => [...items, value]); this.dose = { scheduledAt: this.localDateTimeNow(), amount: "", administeredAt: "", notes: "" }; this.message.set("Dose record added."); },
             error: failure => this.fail(failure),
         });
     }
@@ -145,6 +150,12 @@ export class PetSharedCarePage {
             next: () => this.documents.update(items => items.filter(item => item.id !== document.id)),
             error: failure => this.fail(failure),
         });
+    }
+
+    private localDateTimeNow(): string {
+        const now = new Date();
+        const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+        return local.toISOString().slice(0, 16);
     }
 
     private loadDocuments(): void {
