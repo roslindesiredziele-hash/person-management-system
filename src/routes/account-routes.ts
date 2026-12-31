@@ -139,7 +139,7 @@ accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async 
         // Remove account-linked identifiers from historical audit events before deleting the user.
         await db.run(
             `UPDATE audit_log
-             SET actor_user_id = NULL, entity_id = NULL, request_ip = NULL, metadata_json = '{}'
+             SET actor_user_id = NULL, entity_id = NULL, ip_address = NULL, metadata_json = '{}'
              WHERE actor_user_id = ? OR (entity_type = 'user' AND entity_id = ?)`,
             [user.id, user.id]
         );
