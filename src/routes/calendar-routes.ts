@@ -20,6 +20,19 @@ function tokenHash(token: string): string {
     return createHash("sha256").update(token).digest("hex");
 }
 
+function publicUrl(path: string): string {
+    const origin = new URL(
+        process.env.APP_PUBLIC_URL ?? process.env.APP_ORIGIN ?? "http://localhost:4200"
+    );
+    const localDevelopment = process.env.NODE_ENV !== "production" &&
+        ["localhost", "127.0.0.1", "::1"].includes(origin.hostname);
+    if ((origin.protocol !== "https:" && !localDevelopment) ||
+        origin.username || origin.password || origin.search || origin.hash) {
+        throw new Error("APP_PUBLIC_URL must be a trusted HTTPS origin in production");
+    }
+    return new URL(path, origin).toString();
+}
+
 function escapeIcsText(value: string): string {
     return value
         .replace(/\\/g, "\\\\")
@@ -80,10 +93,12 @@ calendarRouter.post("/", rateLimit(10, 60 * 60 * 1000, "calendar-feed-create"), 
     );
     await writeAuditLog(user.id, "privacy.calendar_feed_created", "calendar_feed", inserted!.id,
         { expiresInDays: days }, req.ip ?? null);
+    const path = `/api/calendar/${token}.ics`;
     res.status(201).json({
         id: inserted!.id,
         expiresAt,
-        path: `/api/calendar/${token}.ics`,
+        path,
+        url: publicUrl(path),
         token,
     });
 });
