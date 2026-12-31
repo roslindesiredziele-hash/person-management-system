@@ -200,6 +200,11 @@ petRouter.patch('/:id/ownership', requireAdmin, async (req: Request, res: Respon
         throw error;
     }
     if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
+    // A transfer invalidates all previously issued public links.
+    await db.run(
+        "UPDATE share_links SET revoked_at = ? WHERE pet_id = ? AND revoked_at IS NULL",
+        [new Date().toISOString(), id]
+    );
     await writeAuditLog(user.id, "pet.transfer", "pet", id, { newOwnerId }, req.ip ?? null);
     res.status(204).end();
 });
