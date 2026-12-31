@@ -8,12 +8,14 @@ import { securityHeaders } from "./security/headers.ts";
 
 const app: Express = express();
 const port: number = Number(process.env.PORT ?? 2001);
+const host = process.env.HOST ?? (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
 
 app.disable('x-powered-by');
 app.use(securityHeaders);
 app.use(express.json({ limit: "16kb" }));
 
-app.use(morgan("dev"));
+morgan.token("path", (req) => (req.url ?? "").split("?", 1)[0] || "/");
+app.use(morgan(":method :path :status :response-time ms - :res[content-length]"));
 app.use(express.static("./public", { dotfiles: "deny" }));
 
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -36,6 +38,10 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
         res.status(400).json({ error: 'invalid request body' });
         return;
     }
+    if (status === 413) {
+        res.status(413).json({ error: 'request body too large' });
+        return;
+    }
     console.error(error);
     res.status(500).json({ error: 'Internal server error' });
 });
@@ -43,9 +49,9 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
 export default app;
 
 if (process.env.NODE_ENV !== 'test') {
-    app.listen(port, () => {
+    app.listen(port, host, () => {
         console.log(
-            `My Server is running at http://localhost:${port}`
+            `My Server is running at http://${host}:${port}`
         );
     });
 }
