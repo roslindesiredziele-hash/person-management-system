@@ -12,7 +12,7 @@ import { writeAuditLog } from "../security/audit.ts";
 import { clearSessionCookies, requireSameOrigin, setSessionCookies } from "../auth/session.ts";
 import {
     createTotpSecret, decryptTotpSecret, encryptTotpSecret, getTotpCounter,
-    generateRecoveryCodes, hashRecoveryCode, verifyTotp
+    generateRecoveryCodes, hashRecoveryCode
 } from "../auth/mfa.ts";
 
 export const authRouter = Router();
@@ -117,13 +117,14 @@ authRouter.post('/login', requireSameOrigin, attemptLimiter, async (req: Request
         return;
     }
 
+    const now = Date.now();
+    // Opportunistically remove expired challenges and consumed challenges older than 24 hours.
+    await db.run(
+        "DELETE FROM mfa_login_challenges WHERE expires_at <= ? OR consumed_at <= ?",
+        [now, now - 24 * 60 * 60 * 1000]
+    );
+
     if (user.mfa_enabled === 1) {
-        const now = Date.now();
-        // Opportunistically remove expired challenges and consumed challenges older than 24 hours.
-        await db.run(
-            "DELETE FROM mfa_login_challenges WHERE expires_at <= ? OR consumed_at <= ?",
-            [now, now - 24 * 60 * 60 * 1000]
-        );
         const challenge = randomBytes(32).toString("base64url");
         await db.run(
             "INSERT INTO mfa_login_challenges (challenge_hash, user_id, expires_at) VALUES (?, ?, ?)",
