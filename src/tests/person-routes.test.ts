@@ -213,11 +213,13 @@ it('exports visible people and neutralizes spreadsheet formulas', async () => {
 });
 
 it('does not cascade-delete a pet owned by another account', async () => {
-    await authHeader('foreign_pet_owner');
-    const foreign = await db.get<{ id: number }>("SELECT id FROM users WHERE username = 'foreign_pet_owner'");
+    await authHeader('foreignpetowner');
+    const foreign = await db.get<{ id: number }>("SELECT id FROM users WHERE username = 'foreignpetowner'");
     const created = await request(app).post('/api/persons').set(auth).send({
         name: 'Shared', surname: 'Owner', age: 40
     });
+    expect(created.status).toBe(201);
+    expect(foreign).toBeTruthy();
     const pet = await db.get<{ id: number }>(
         `INSERT INTO pets (name, species, owner_id, created_by)
          VALUES ('ForeignPet', 'cat', ?, ?) RETURNING id`,
