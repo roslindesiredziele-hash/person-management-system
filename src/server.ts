@@ -8,6 +8,8 @@ import { petCareRouter } from "./routes/pet-care-routes.ts";
 import { dashboardRouter } from "./routes/dashboard-routes.ts";
 import { accountRouter } from "./routes/account-routes.ts";
 import { shareRouter, publicShareRouter } from "./routes/share-routes.ts";
+import { notificationRouter, notificationPublicRouter } from "./routes/notification-routes.ts";
+import { startNotificationWorker } from "./notifications/worker.ts";
 import { securityHeaders } from "./security/headers.ts";
 
 const app: Express = express();
@@ -31,6 +33,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
 
 app.use('/api/auth', authRouter);
 app.use('/api/account', accountRouter);
+app.use('/api/settings/notifications', notificationRouter);
+app.use('/api/notifications', notificationPublicRouter);
 app.use('/api/pets', shareRouter);
 app.use('/api/shared', publicShareRouter);
 app.use('/api/persons', personRouterDb);
