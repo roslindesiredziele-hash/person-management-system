@@ -14,6 +14,7 @@ type SessionUser = { id: number; username: string; role: "user" | "admin" };
 
 accountRouter.get("/export", rateLimit(10, 60 * 60 * 1000, "account-export"), async (_req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
+    res.setHeader("Cache-Control", "no-store");
     const people = await db.all(
         "SELECT id, name, surname, age, pet FROM people WHERE created_by = ? ORDER BY id",
         user.id
@@ -92,11 +93,15 @@ accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async 
         res.status(400).json({ error: "Current password is required" });
         return;
     }
-    const account = await db.get<{ password_hash: string; role: "user" | "admin" }>(
-        "SELECT password_hash, role FROM users WHERE id = ?", user.id
+    const account = await db.get<{ password_hash: string; role: "user" | "admin"; mfa_enabled: number }>(
+        "SELECT password_hash, role, mfa_enabled FROM users WHERE id = ?", user.id
     );
     if (!account || !await verifyPassword(password, account.password_hash)) {
         res.status(401).json({ error: "Current password is incorrect" });
+        return;
+    }
+    if (account.role === "admin" && account.mfa_enabled !== 1) {
+        res.status(403).json({ error: "Enable MFA before deleting an administrator account" });
         return;
     }
     let transactionOpen = false;
