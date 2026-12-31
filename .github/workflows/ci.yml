@@ -8,7 +8,7 @@ on:
   push:
     branches: [master, main, upgrade, "portfolio/**"]
   pull_request:
-    branches: [master, main, upgrade]
+    branches: [master, main, upgrade, pr2-pet-records, pr3-care-dashboard, pr4-operations-privacy, pr5-optional-expansion]
 
 jobs:
   backend:
