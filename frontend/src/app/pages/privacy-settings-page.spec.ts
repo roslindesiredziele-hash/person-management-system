@@ -2,7 +2,11 @@ import { provideHttpClient } from "@angular/common/http";
 import { HttpTestingController, provideHttpClientTesting } from "@angular/common/http/testing";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { provideRouter } from "@angular/router";
+import { Component } from "@angular/core";
 import { PrivacySettingsPage } from "./privacy-settings-page";
+
+@Component({ standalone: true, template: "" })
+class LoginRouteStub {}
 
 describe("PrivacySettingsPage", () => {
     let fixture: ComponentFixture<PrivacySettingsPage>;
@@ -11,7 +15,7 @@ describe("PrivacySettingsPage", () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [PrivacySettingsPage],
-            providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+            providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'login', component: LoginRouteStub }])],
         }).compileComponents();
         http = TestBed.inject(HttpTestingController);
         fixture = TestBed.createComponent(PrivacySettingsPage);
