@@ -29,6 +29,8 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Account-scoped add, edit and delete controls.
 - People search, age filters, pet filters, sorting and pagination.
 - Pet search, species and owner filters, sorting and pagination.
+- Pet profile pages with birth-date estimates, sex, neuter status, microchip, colour and lifecycle status.
+- Per-pet health/care history and dated weight measurements.
 - Login/registration form and sign-in/sign-out navigation.
 - HTTP interceptor that sends cookies and CSRF proof for state-changing API requests.
 - MFA challenge step during sign-in.
@@ -168,6 +170,15 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | PATCH | /persons/:id/ownership | Administrator + CSRF | Explicitly transfer a person's record |
 | GET | /pets | Authenticated | List the caller's pets; admins can list all |
 | GET | /pets/export.csv | Authenticated | Export the caller's pets as safe CSV |
+| GET | /pets/:id/profile | Authenticated | Read an owned pet's profile details |
+| PUT | /pets/:id/profile | Authenticated + CSRF | Update profile details and microchip number |
+| GET | /pets/:id/records | Authenticated | List a pet's care records |
+| POST | /pets/:id/records | Authenticated + CSRF | Add a care record |
+| PUT | /pets/:id/records/:recordId | Authenticated + CSRF | Update a care record |
+| DELETE | /pets/:id/records/:recordId | Authenticated + CSRF | Delete a care record |
+| GET | /pets/:id/weights | Authenticated | List dated weight entries |
+| POST | /pets/:id/weights | Authenticated + CSRF | Add a weight entry |
+| DELETE | /pets/:id/weights/:weightId | Authenticated + CSRF | Delete a weight entry |
 | GET | /pets/species | Authenticated | List species visible to the caller |
 | POST | /pets | Authenticated + CSRF | Create a pet owned by the caller, linked to a visible person |
 | GET | /pets/:id | Authenticated | Read an owned pet or any pet as admin |
@@ -245,13 +256,23 @@ Person age must be an integer from 0 to 130. Pet age is optional and, when provi
 The database contains:
 - people: person records, including the legacy free-text pet field.
 - users: unique case-insensitive usernames and password hashes.
-- pets: structured pet records linked to people.id by a foreign key.
+- pets: structured pet records linked to people.id by a foreign key, including optional profile fields.\n- health_records: dated owner-entered care events linked to pets; deleting a pet cascades to its records.\n- weights: dated integer gram measurements linked to pets; one measurement per pet per date.
 
 Foreign keys are enabled. Deleting a person cascades to that person's structured pet records. The legacy people.pet text field remains for compatibility with the original project and is not the source of structured pet records.
 
 At startup, if the old animals table exists, its records are migrated to pets inside a transaction. The migration checks for missing person owners before copying. If orphaned records are found, the transaction rolls back and the original animals table remains intact so the data can be repaired instead of silently discarded.
 
 The better-sqlite3 adapter preserves the route layer's promise-shaped get, all, run and exec interface, but the underlying SQLite operations are synchronous. Keep queries short; this is suitable for a small learning application, not a high-concurrency database workload.
+
+### Pet care records (Phase 1)
+
+Pet profiles support an optional ISO birth date, an explicit estimated-date flag, sex, neuter status, microchip number, colour, lifecycle status and notes. Microchip numbers are unique per account when supplied. Existing integer pet ages are retained for backward compatibility: an age such as "4" does not contain enough information to infer a reliable birth date, so the migration never invents one. The legacy `people.pet` text field is also retained because its contents cannot be safely converted into species-specific pet records automatically.
+
+Health records are owner-entered events: vaccination, deworming, flea/tick treatment, medication, vet visit, surgery, test or other. Each record stores the performed date, optional next-due date and repeat interval, optional provider/person reference, batch or dose, cost in minor currency units, and notes. The application does not prescribe schedules or provide veterinary advice.
+
+Weights are stored as positive integer grams with one entry per pet per calendar date. Pet deletion cascades to its health records and weights. All new endpoints enforce the existing account ownership boundary and emit audit events for mutations.
+
+Dates are date-only ISO values (`YYYY-MM-DD`); the server rejects invalid calendar dates and dates in the future for performed events and weight measurements. Costs use integer minor currency units to avoid floating-point rounding.
 
 ## Tests and builds
 

@@ -158,6 +158,7 @@
               @if (auth.isLoggedIn()) {
                 <td class="full">
                   <div class="row-actions">
+                    <a [routerLink]="['/pets', pet.id]">Details</a>
                     <button type="button" (click)="startEdit(pet)" [attr.aria-label]="'Edit ' + pet.name">Edit</button>
                     <button type="button" class="danger" (click)="deletePet(pet)" [attr.aria-label]="'Delete ' + pet.name">Delete</button>
                   </div>

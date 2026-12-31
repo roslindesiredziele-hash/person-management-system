@@ -1,0 +1,108 @@
+<main class="pet-detail">
+  <p><a routerLink="/pets">← Back to pets</a></p>
+  @if (pet(); as currentPet) {
+    <header>
+      <h1>{{ currentPet.name }}</h1>
+      <p>{{ currentPet.species }}{{ currentPet.breed ? ' · ' + currentPet.breed : '' }} · {{ currentPet.ownerName }}</p>
+    </header>
+  } @else {
+    <h1>Pet details</h1>
+  }
+
+  @if (errorMessage()) { <p class="alert error" role="alert">{{ errorMessage() }}</p> }
+  @if (successMessage()) { <p class="alert success" role="status">{{ successMessage() }}</p> }
+
+  <section class="card">
+    <h2>Pet profile</h2>
+    <form (ngSubmit)="saveProfile()">
+      <div class="grid">
+        <label>Birth date
+          <input type="date" name="birthDate" [(ngModel)]="profileDraft.birthDate">
+        </label>
+        <label>Sex
+          <select name="sex" [(ngModel)]="profileDraft.sex">
+            <option value="unknown">Unknown</option><option value="female">Female</option><option value="male">Male</option>
+          </select>
+        </label>
+        <label>Neutered
+          <select name="neutered" [(ngModel)]="profileDraft.neutered">
+            <option [ngValue]="null">Unknown</option><option [ngValue]="true">Yes</option><option [ngValue]="false">No</option>
+          </select>
+        </label>
+        <label>Microchip number
+          <input name="microchipNumber" maxlength="50" [(ngModel)]="profileDraft.microchipNumber">
+        </label>
+        <label>Colour
+          <input name="colour" maxlength="60" [(ngModel)]="profileDraft.colour">
+        </label>
+        <label>Status
+          <select name="status" [(ngModel)]="profileDraft.status">
+            <option value="active">Active</option><option value="deceased">Deceased</option><option value="rehomed">Rehomed</option>
+          </select>
+        </label>
+      </div>
+      <label class="inline"><input type="checkbox" name="birthDateEstimated" [(ngModel)]="profileDraft.birthDateEstimated"> Birth date is estimated</label>
+      <label>Notes<textarea name="notes" rows="3" maxlength="5000" [(ngModel)]="profileDraft.notes"></textarea></label>
+      <button type="submit" [disabled]="busy()">Save profile</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Care history</h2>
+    @if (editingRecordId() !== null) { <p>Editing an existing care record.</p> }
+    <form (ngSubmit)="addRecord()">
+      <div class="grid">
+        <label>Record type
+          <select name="kind" [(ngModel)]="recordDraft.kind">
+            <option value="vaccination">Vaccination</option><option value="deworming">Deworming</option>
+            <option value="flea_tick">Flea / tick</option><option value="medication">Medication</option>
+            <option value="vet_visit">Vet visit</option><option value="surgery">Surgery</option>
+            <option value="test">Test</option><option value="other">Other</option>
+          </select>
+        </label>
+        <label>Title<input name="title" maxlength="120" required [(ngModel)]="recordDraft.title"></label>
+        <label>Performed on<input type="date" name="performedOn" required [(ngModel)]="recordDraft.performedOn"></label>
+        <label>Next due<input type="date" name="nextDueOn" [(ngModel)]="recordDraft.nextDueOn"></label>
+        <label>Repeat every (days)<input type="number" name="repeatEveryDays" min="1" max="36500" [(ngModel)]="recordDraft.repeatEveryDays"></label>
+        <label>Batch / dose<input name="batchOrDose" maxlength="100" [(ngModel)]="recordDraft.batchOrDose"></label>
+        <label>Cost (minor currency units)<input type="number" name="costCents" min="0" step="1" [(ngModel)]="recordDraft.costCents"></label>
+      </div>
+      <label>Notes<textarea name="recordNotes" rows="2" maxlength="5000" [(ngModel)]="recordDraft.notes"></textarea></label>
+      <div class="form-actions">
+        <button type="submit" [disabled]="busy()">{{ editingRecordId() === null ? 'Add care record' : 'Save care record' }}</button>
+        @if (editingRecordId() !== null) { <button type="button" (click)="cancelRecordEdit()">Cancel edit</button> }
+      </div>
+    </form>
+    <ul class="entries">
+      @for (record of records(); track record.id) {
+        <li>
+          <div><strong>{{ record.title }}</strong><span>{{ record.kind }} · {{ record.performedOn }}</span>
+            @if (record.nextDueOn) { <span>Next due: {{ record.nextDueOn }}</span> }
+            @if (record.notes) { <p>{{ record.notes }}</p> }
+          </div>
+          <div class="entry-actions">
+            <button type="button" (click)="editRecord(record)">Edit</button>
+            <button type="button" class="danger" (click)="deleteRecord(record)">Delete</button>
+          </div>
+        </li>
+      } @empty { <li>No care records yet.</li> }
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Weight history</h2>
+    <form class="weight-form" (ngSubmit)="addWeight()">
+      <label>Measured on<input type="date" name="weightDate" [(ngModel)]="weightDate" required></label>
+      <label>Weight (grams)<input type="number" name="weightGrams" min="1" step="1" [(ngModel)]="weightGrams" required></label>
+      <button type="submit" [disabled]="busy()">Add weight</button>
+    </form>
+    <ul class="entries">
+      @for (entry of weights(); track entry.id) {
+        <li><div><strong>{{ formatWeight(entry.weightGrams) }}</strong><span>{{ entry.measuredOn }}</span></div>
+          <button type="button" class="danger" (click)="deleteWeight(entry)">Delete</button>
+        </li>
+      } @empty { <li>No weight entries yet.</li> }
+    </ul>
+  </section>
+  <p class="disclaimer">This application stores owner-entered records and dates. It does not provide veterinary advice or recommend treatment schedules.</p>
+</main>

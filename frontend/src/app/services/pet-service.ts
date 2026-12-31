@@ -18,6 +18,10 @@ export class PetService {
         });
     }
 
+    getPet(id: number): Observable<Pet> {
+        return this.http.get<Pet>(`${this.url}/${id}`);
+    }
+
     savePet(pet: Pet): Observable<Pet> {
         return this.http.post<Pet>(this.url, pet).pipe(tap(() => this.loadPets()));
     }
