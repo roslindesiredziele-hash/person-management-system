@@ -33,6 +33,9 @@ export class PersonForm {
       name: values.name.trim(),
       surname: values.surname.trim(),
       age: values.age,
+      contactRole: values.contactRole,
+      phone: values.phone.trim() || null,
+      email: values.email.trim() || null,
     };
 
     this.submitting = true;
