@@ -6,6 +6,8 @@ import { personRouterDb } from "./routes/person-routes.ts";
 import { petRouter } from "./routes/pet-routes.ts";
 import { petCareRouter } from "./routes/pet-care-routes.ts";
 import { dashboardRouter } from "./routes/dashboard-routes.ts";
+import { accountRouter } from "./routes/account-routes.ts";
+import { shareRouter, publicShareRouter } from "./routes/share-routes.ts";
 import { securityHeaders } from "./security/headers.ts";
 
 const app: Express = express();
@@ -16,7 +18,10 @@ app.disable('x-powered-by');
 app.use(securityHeaders);
 app.use(express.json({ limit: "16kb" }));
 
-morgan.token("path", (req) => (req.url ?? "").split("?", 1)[0] || "/");
+morgan.token("path", (req) => {
+    const path = (req.url ?? "").split("?", 1)[0] || "/";
+    return path.replace(/^\\/api\\/shared\\/[^/]+$/, "/api/shared/[redacted]");
+});
 app.use(morgan(":method :path :status :response-time ms - :res[content-length]"));
 app.use(express.static("./public", { dotfiles: "deny" }));
 
@@ -25,6 +30,9 @@ app.get('/api/health', (_req: Request, res: Response) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/account', accountRouter);
+app.use('/api/pets', shareRouter);
+app.use('/api/shared', publicShareRouter);
 app.use('/api/persons', personRouterDb);
 app.use('/api/pets', petCareRouter);
 app.use('/api/pets', petRouter);
