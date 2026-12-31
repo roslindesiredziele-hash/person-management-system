@@ -252,3 +252,99 @@ export async function migrateSecuritySchema(
 }
 
 await migrateSecuritySchema();
+
+/**
+ * Additive pet-care schema migration. Legacy age and people.pet values are
+ * intentionally retained: an integer age cannot be converted into an exact
+ * birth date, and free-text pet descriptions cannot be safely classified.
+ */
+export async function migratePetCareSchema(
+    database: DatabaseConnection = db
+): Promise<void> {
+    const petColumns = await database.all<{ name: string }[]>("PRAGMA table_info(pets)");
+    const names = new Set(petColumns.map((column) => column.name));
+
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        if (!names.has("birth_date")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN birth_date TEXT");
+        }
+        if (!names.has("birth_date_estimated")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN birth_date_estimated INTEGER NOT NULL DEFAULT 0 CHECK (birth_date_estimated IN (0, 1))");
+        }
+        if (!names.has("sex")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN sex TEXT NOT NULL DEFAULT 'unknown' CHECK (sex IN ('female', 'male', 'unknown'))");
+        }
+        if (!names.has("neutered")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN neutered INTEGER CHECK (neutered IS NULL OR neutered IN (0, 1))");
+        }
+        if (!names.has("microchip_number")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN microchip_number TEXT");
+        }
+        if (!names.has("colour")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN colour TEXT");
+        }
+        if (!names.has("status")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deceased', 'rehomed'))");
+        }
+        if (!names.has("notes")) {
+            await database.exec("ALTER TABLE pets ADD COLUMN notes TEXT");
+        }
+
+        await database.exec(`
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_pets_account_microchip
+                ON pets(created_by, microchip_number)
+                WHERE microchip_number IS NOT NULL AND TRIM(microchip_number) <> '';
+            CREATE INDEX IF NOT EXISTS idx_health_records_pet_date
+                ON health_records(pet_id, performed_on DESC);
+        `.replace(
+            "CREATE INDEX IF NOT EXISTS idx_health_records_pet_date\n                ON health_records(pet_id, performed_on DESC);",
+            ""
+        ));
+
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS health_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL CHECK (kind IN (
+                    'vaccination', 'deworming', 'flea_tick', 'medication',
+                    'vet_visit', 'surgery', 'test', 'other'
+                )),
+                title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 120),
+                performed_on TEXT NOT NULL,
+                next_due_on TEXT,
+                repeat_every_days INTEGER CHECK (repeat_every_days IS NULL OR repeat_every_days BETWEEN 1 AND 36500),
+                provider_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+                batch_or_dose TEXT,
+                cost_cents INTEGER CHECK (cost_cents IS NULL OR cost_cents >= 0),
+                notes TEXT,
+                created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                CHECK (next_due_on IS NULL OR next_due_on >= performed_on)
+            );
+            CREATE INDEX IF NOT EXISTS idx_health_records_pet_date
+                ON health_records(pet_id, performed_on DESC);
+            CREATE INDEX IF NOT EXISTS idx_health_records_due
+                ON health_records(next_due_on) WHERE next_due_on IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS weights (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                measured_on TEXT NOT NULL,
+                weight_grams INTEGER NOT NULL CHECK (weight_grams BETWEEN 1 AND 1000000000),
+                created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE (pet_id, measured_on)
+            );
+            CREATE INDEX IF NOT EXISTS idx_weights_pet_date
+                ON weights(pet_id, measured_on DESC);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+
+await migratePetCareSchema();
+
