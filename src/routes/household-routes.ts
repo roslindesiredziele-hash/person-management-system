@@ -244,8 +244,6 @@ householdRouter.put("/:petId/medication-courses/:courseId/doses/:doseId", async 
         }
         throw error;
     }
-        [scheduledAt, amount, administeredAt, notes, doseId, courseId]
-    );
     if (!result.changes) { res.status(404).json({ error: "Dose not found" }); return; }
     await writeAuditLog(user.id, "medication.dose.update", "medication_dose", doseId, { petId, courseId }, req.ip ?? null);
     res.json({ id: doseId, courseId, scheduledAt, amount, administeredAt, notes });

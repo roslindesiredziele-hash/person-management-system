@@ -225,6 +225,10 @@ petRouter.patch('/:id/ownership', requireAdmin, async (req: Request, res: Respon
             "UPDATE share_links SET revoked_at = ? WHERE pet_id = ? AND revoked_at IS NULL",
             [new Date().toISOString(), id]
         );
+        await db.run(
+            "UPDATE pet_household_members SET revoked_at = ? WHERE pet_id = ? AND revoked_at IS NULL",
+            [new Date().toISOString(), id]
+        );
         await writeAuditLog(user.id, "pet.transfer", "pet", id, { newOwnerId }, req.ip ?? null);
         await db.exec("COMMIT");
         transactionOpen = false;

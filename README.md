@@ -228,7 +228,7 @@ All routes are prefixed with `/api`. People endpoints are account-scoped. Pet re
 | GET | /pets/:id | Authenticated | Read an owned pet or any pet as admin |
 | PUT | /pets/:id | Authenticated + CSRF | Update an owned pet or any pet as admin |
 | DELETE | /pets/:id | Authenticated + CSRF | Delete an owned pet or any pet as admin |
-| PATCH | /pets/:id/ownership | Administrator + CSRF | Explicitly transfer a pet record |
+| PATCH | /pets/:id/ownership | Administrator + CSRF | Explicitly transfer a pet record and revoke existing household and share-link access |
 
 ### Enabling multi-factor authentication
 

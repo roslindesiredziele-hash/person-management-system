@@ -48,6 +48,19 @@ describe("household access", () => {
         expect((await request(app).get(`/api/pets/${petId}`).set(viewerAuth)).status).toBe(404);
     });
 
+    it("revokes existing household grants when an administrator transfers ownership", async () => {
+        await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
+            .send({ username: "household_viewer", role: "viewer" });
+        await authHeader("household_admin");
+        const admin = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", "household_admin");
+        await db.run("UPDATE users SET role = ? WHERE id = ?", ["admin", admin!.id]);
+        const adminAuth = await authHeader("household_admin");
+        const transfer = await request(app).patch(`/api/pets/${petId}/ownership`).set(adminAuth)
+            .send({ newOwnerId: admin!.id });
+        expect(transfer.status).toBe(204);
+        expect((await request(app).get(`/api/pets/${petId}`).set(viewerAuth)).status).toBe(404);
+        expect((await request(app).get(`/api/pets/${petId}/household`).set(adminAuth)).body.currentRole).toBe("owner");
+    });
     it("allows only the owner to manage membership", async () => {
         await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
             .send({ username: "household_editor", role: "editor" });
