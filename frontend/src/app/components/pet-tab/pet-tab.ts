@@ -217,7 +217,7 @@ export class PetTab {
     if (draft.age !== null && draft.birthDate === '' && (!Number.isInteger(draft.age) || draft.age < 0 || draft.age > 100)) {
       return 'Age must be a whole number between 0 and 100.';
     }
-    if (draft.birthDate && (draft.birthDate > new Date().toISOString().slice(0, 10) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(draft.birthDate))) {
+    if (draft.birthDate && (draft.birthDate > new Date().toISOString().slice(0, 10) || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(draft.birthDate))) {
       return 'Enter a valid birth date that is not in the future.';
     }
     if (draft.microchipNumber.length > 64 || (draft.microchipNumber && !/^[A-Za-z0-9 -]+$/.test(draft.microchipNumber))) {
