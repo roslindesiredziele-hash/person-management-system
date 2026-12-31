@@ -104,39 +104,48 @@ describe("account deletion", () => {
 });
 
 it("preserves account data when deletion would cascade-delete another account's pet", async () => {
-    const { petId } = await createOwnedPet();
-    await request(app).post(`/api/pets/${petId}/records`).set(auth).send({
+    const testAuth = await authHeader("account_foreign_pet_test");
+    const testUser = await db.get<{ id: number }>(
+        "SELECT id FROM users WHERE username = ?",
+        "account_foreign_pet_test"
+    );
+    const testUserId = testUser!.id;
+    await db.run("DELETE FROM people WHERE created_by = ?", testUserId);
+
+    const person = await request(app).post("/api/persons").set(testAuth).send({
+        name: "Privacy", surname: "Owner", age: 30
+    });
+    const pet = await request(app).post("/api/pets").set(testAuth).send({
+        name: "PrivacyPet", species: "cat", ownerId: person.body.id
+    });
+    const petId = pet.body.id;
+    await request(app).post("/api/pets/" + petId + "/records").set(testAuth).send({
         kind: "vet_visit", title: "Keep on rollback", performedOn: "2026-01-01"
     });
-    await request(app).post(`/api/pets/${petId}/weights`).set(auth).send({
+    await request(app).post("/api/pets/" + petId + "/weights").set(testAuth).send({
         measuredOn: "2026-01-01", weightGrams: 12000
     });
 
-    await authHeader("foreign_account_pet_owner");
+    await authHeader("foreign_account_pet_owner_for_delete_test");
     const foreign = await db.get<{ id: number }>(
         "SELECT id FROM users WHERE username = ?",
-        "foreign_account_pet_owner"
-    );
-    const pet = await db.get<{ owner_id: number }>(
-        "SELECT owner_id FROM pets WHERE id = ?",
-        petId
+        "foreign_account_pet_owner_for_delete_test"
     );
     const foreignPet = await db.get<{ id: number }>(
-        `INSERT INTO pets (name, species, owner_id, created_by)
-         VALUES ('Foreign account pet', 'dog', ?, ?) RETURNING id`,
-        [pet!.owner_id, foreign!.id]
+        \`INSERT INTO pets (name, species, owner_id, created_by)
+         VALUES ('Foreign account pet', 'dog', ?, ?) RETURNING id\`,
+        [person.body.id, foreign!.id]
     );
 
-    const response = await request(app).delete("/api/account").set(auth).send({
+    const response = await request(app).delete("/api/account").set(testAuth).send({
         password: PASSWORD
     });
 
     expect(response.status).toBe(409);
-    expect(await db.get("SELECT id FROM users WHERE id = ?", userId)).toBeTruthy();
-    expect(await db.get("SELECT id FROM people WHERE id = ?", pet!.owner_id)).toBeTruthy();
+    expect(await db.get("SELECT id FROM users WHERE id = ?", testUserId)).toBeTruthy();
+    expect(await db.get("SELECT id FROM people WHERE id = ?", person.body.id)).toBeTruthy();
     expect(await db.get("SELECT id FROM pets WHERE id = ?", petId)).toBeTruthy();
     expect(await db.get("SELECT id FROM pets WHERE id = ?", foreignPet!.id)).toBeTruthy();
     expect(await db.get("SELECT id FROM health_records WHERE pet_id = ?", petId)).toBeTruthy();
     expect(await db.get("SELECT id FROM weights WHERE pet_id = ?", petId)).toBeTruthy();
 });
-
