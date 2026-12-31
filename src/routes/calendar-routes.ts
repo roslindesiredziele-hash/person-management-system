@@ -90,14 +90,23 @@ calendarRouter.post("/", rateLimit(10, 60 * 60 * 1000, "calendar-feed-create"), 
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     const path = `/api/calendar/${token}.ics`;
     const url = publicUrl(path);
-    const inserted = await db.get<{ id: number }>(
-        "INSERT INTO calendar_feeds (user_id, token_hash, expires_at) VALUES (?, ?, ?) RETURNING id",
-        [user.id, tokenHash(token), expiresAt]
-    );
-    await writeAuditLog(user.id, "privacy.calendar_feed_created", "calendar_feed", inserted!.id,
-        { expiresInDays: days }, req.ip ?? null);
+    let inserted: { id: number } | undefined;
+    await db.exec("BEGIN IMMEDIATE");
+    try {
+        inserted = await db.get<{ id: number }>(
+            "INSERT INTO calendar_feeds (user_id, token_hash, expires_at) VALUES (?, ?, ?) RETURNING id",
+            [user.id, tokenHash(token), expiresAt]
+        );
+        if (!inserted) throw new Error("Calendar feed insert did not return an id");
+        await writeAuditLog(user.id, "privacy.calendar_feed_created", "calendar_feed", inserted.id,
+            { expiresInDays: days }, req.ip ?? null);
+        await db.exec("COMMIT");
+    } catch (error) {
+        await db.exec("ROLLBACK");
+        throw error;
+    }
     res.status(201).json({
-        id: inserted!.id,
+        id: inserted.id,
         expiresAt,
         path,
         url,
@@ -109,12 +118,23 @@ calendarRouter.delete("/:id", async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) { res.status(400).json({ error: "wrong feed id" }); return; }
     const user = res.locals.user as SessionUser;
-    const result = await db.run(
-        "UPDATE calendar_feeds SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
-        [new Date().toISOString(), id, user.id]
-    );
-    if (result.changes !== 1) { res.status(404).json({ error: "Calendar feed not found" }); return; }
-    await writeAuditLog(user.id, "privacy.calendar_feed_revoked", "calendar_feed", id, {}, req.ip ?? null);
+    await db.exec("BEGIN IMMEDIATE");
+    try {
+        const result = await db.run(
+            "UPDATE calendar_feeds SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+            [new Date().toISOString(), id, user.id]
+        );
+        if (result.changes !== 1) {
+            await db.exec("ROLLBACK");
+            res.status(404).json({ error: "Calendar feed not found" });
+            return;
+        }
+        await writeAuditLog(user.id, "privacy.calendar_feed_revoked", "calendar_feed", id, {}, req.ip ?? null);
+        await db.exec("COMMIT");
+    } catch (error) {
+        await db.exec("ROLLBACK");
+        throw error;
+    }
     res.status(204).end();
 });
 
