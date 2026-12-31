@@ -1,6 +1,6 @@
 # Person Management System
 
-A learning-focused full-stack application for managing people and their pets. The default master branch contains the expanded implementation described in this document.
+A learning-focused full-stack application for managing people and their pets. This README describes the branch containing it; features from open stacked pull requests are not part of `master` until those pull requests are merged.
 
 **Stack:** TypeScript, Node.js, Express 5, better-sqlite3, Angular 22, Vitest and Supertest.
 
@@ -93,7 +93,7 @@ cd frontend
 npm run build
 ~~~
 
-The Angular build is written to frontend/dist/frontend. The backend TypeScript build writes to dist/; run it from the repository root with npm run build.
+The Angular browser build is written to frontend/dist/frontend/browser. The backend TypeScript build writes to dist/; run it from the repository root with npm run build.
 
 ## Configuration
 
@@ -364,6 +364,7 @@ Pull requests run the backend and frontend test suites, TypeScript/Angular produ
 ~~~text
 person-management-system/
 ├── ads/                    # Data-generation exercises and seed scripts
+├── scripts/                # SQLite backup and restore utilities
 ├── data/                   # Local SQLite database (ignored by Git)
 ├── frontend/
 │   └── src/app/
@@ -373,6 +374,7 @@ person-management-system/
 │       └── services/       # API services, auth and HTTP interceptor
 ├── src/
 │   ├── auth/               # Passwords, tokens, middleware and rate limiting
+│   ├── notifications/      # Reminder generation and email outbox worker
 │   ├── models/             # Backend data models
 │   ├── routes/             # Auth, people and pet endpoints
 │   ├── tests/              # Vitest/Supertest tests and setup
@@ -394,13 +396,13 @@ This remains an academic/portfolio application and has not undergone an independ
 - **Session security:** the API issues an HttpOnly, SameSite=Strict session cookie and a separate readable CSRF cookie. Angular sends the CSRF value in `X-CSRF-Token` for unsafe requests. The session token is no longer returned to frontend JavaScript or stored in localStorage. Production cookies require HTTPS.
 - **Revocation:** each user has a `token_version`; middleware compares it to the signed session claim. Logout and MFA changes increment the version and invalidate earlier sessions for that account.
 - **Rate limiting:** fixed-window counters persist in SQLite and are shared by application processes using the same database file. This is not a distributed store for horizontally scaled hosts with separate databases. Keep the database on reliable storage and configure proxy trust only for known reverse proxies.
-- **Audit trail:** authentication, MFA and person/pet create, update, delete and transfer events are recorded. Administrators can read recent events. Passwords, session tokens and MFA secrets are not written to audit metadata.
+- **Audit trail:** authentication, MFA, person/pet and privacy operations are recorded. Administrators can read recent events. Passwords, session tokens, MFA secrets and raw share tokens are not written to audit metadata. The worker applies the documented 365-day audit retention policy.
 - **MFA:** TOTP secrets are encrypted with AES-256-GCM using `MFA_ENCRYPTION_KEY`; accepted TOTP counters are stored to prevent code replay, recovery codes are stored as hashes and are returned only once. Administrator-only operations are blocked until the administrator enables MFA. Back up the encryption key securely. Losing it makes stored TOTP secrets unreadable.
 - **Breached passwords:** registration checks the Pwned Passwords range API using k-anonymity; only the first five SHA-1 characters are sent. Registration fails closed if the screening service is unavailable. This check is not a guarantee that a password is safe.
 - **Exports and browser policy:** CSV exports quote cells and neutralize spreadsheet formula prefixes. Angular's production build enables automatic CSP generation and disables inline critical CSS; Express adds restrictive CSP and security headers. Review the final deployed response headers and browser console after any frontend dependency or hosting change.
 - **Administrator bootstrap:** bootstrap credentials are supplied to a one-time process through environment variables. Do not store them in shell history or deployment manifests; prefer a temporary secret-injection mechanism. Public registration is disabled by default in production.
 - **Synchronous database driver:** better-sqlite3 performs synchronous operations on the Node.js event loop; this is suitable for a small learning application, not high-concurrency workloads.
-- **No bulk-delete endpoint:** records are deleted individually.
+- **Account deletion:** the self-service account deletion endpoint removes account-owned records transactionally after current-password confirmation. There is no separate bulk-delete endpoint for arbitrary collections.
 
 ## Dependency maintenance
 
