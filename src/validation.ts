@@ -80,7 +80,7 @@ export function parsePersonInput(raw: unknown): Parsed<PersonInput> {
         return { ok: false, error: "wrong phone" };
     }
     const parsedEmail = optionalText(email, 254);
-    if (parsedEmail === undefined || (parsedEmail !== null && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(parsedEmail))) {
+    if (parsedEmail === undefined || (parsedEmail !== null && !/^[^ @]+@[^ @]+[.][^ @]+$/.test(parsedEmail))) {
         return { ok: false, error: "wrong email" };
     }
     return {
