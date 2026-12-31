@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import app from '../server.ts';
 
@@ -38,6 +38,10 @@ function currentTotp(secret: string, stepOffset = 0): string {
 }
 
 describe('authentication', () => {
+    beforeEach(async () => {
+        const { db } = await import('../db.ts');
+        await db.run('UPDATE rate_limit_buckets SET window_start = 0, hit_count = 0');
+    });
     afterEach(() => vi.unstubAllEnvs());
     it('registers a user and sets an HttpOnly session cookie accepted by /me', async () => {
         const res = await request(app).post('/api/auth/register').send({ username: 'ada_l', password: 'analytical-engine' });
