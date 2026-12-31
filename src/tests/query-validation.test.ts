@@ -51,9 +51,9 @@ describe('validation', () => {
         expect(parsePersonInput({ name: 'a'.repeat(100), surname: 'b', age: 130 }).ok).toBe(true);
         expect(parsePersonInput({ name: 'a'.repeat(101), surname: 'b', age: 30 }).ok).toBe(false);
         expect(parsePersonInput({ name: 'a', surname: 'b', age: 131 }).ok).toBe(false);
-        expect(parsePersonInput({ name: 'A\\u0000B', surname: 'C', age: 30 }).ok).toBe(false);
-        expect(parsePersonInput({ name: 'A\\u202EB', surname: 'C', age: 30 }).ok).toBe(false);
-        expect(parsePersonInput({ name: '\\uD800', surname: 'C', age: 30 }).ok).toBe(false);
+        expect(parsePersonInput({ name: 'A\u0000B', surname: 'C', age: 30 }).ok).toBe(false);
+        expect(parsePersonInput({ name: 'A\u202EB', surname: 'C', age: 30 }).ok).toBe(false);
+        expect(parsePersonInput({ name: '\uD800', surname: 'C', age: 30 }).ok).toBe(false);
         expect(parsePersonInput({ name: "O'Neil-Łukasz", surname: '李', age: 30 }).ok).toBe(true);
     });
 
@@ -62,7 +62,7 @@ describe('validation', () => {
         expect(parsePetInput({ name: 'n'.repeat(101), species: 'dog', ownerId: 1 }).ok).toBe(false);
         expect(parsePetInput({ name: 'Rex', species: 's'.repeat(51), ownerId: 1 }).ok).toBe(false);
         expect(parsePetInput({ name: 'Rex', species: 'dog', breed: 'b'.repeat(101), ownerId: 1 }).ok).toBe(false);
-        expect(parsePetInput({ name: 'Rex\\u007F', species: 'dog', ownerId: 1 }).ok).toBe(false);
+        expect(parsePetInput({ name: 'Rex\u007F', species: 'dog', ownerId: 1 }).ok).toBe(false);
     });
 
     it('validates search text and normalizes empty queries', () => {
@@ -70,8 +70,8 @@ describe('validation', () => {
         expect(parseSearchText('   ')).toEqual({ ok: true, value: '' });
         expect(parseSearchText('x'.repeat(200))).toEqual({ ok: true, value: 'x'.repeat(200) });
         expect(parseSearchText('x'.repeat(201)).ok).toBe(false);
-        expect(parseSearchText('line\\nbreak').ok).toBe(false);
-        expect(parseSearchText('A\\u202EB').ok).toBe(false);
+        expect(parseSearchText('line\nbreak').ok).toBe(false);
+        expect(parseSearchText('A\u202EB').ok).toBe(false);
         expect(parseSearchText(['one', 'two']).ok).toBe(false);
     });
 
