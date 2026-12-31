@@ -83,7 +83,7 @@ describe("household access", () => {
         const course = await request(app).post(`/api/pets/${petId}/medication-courses`).set(deleteEditorAuth)
             .send({ medicationName: "Shared course", startOn: "2026-12-01" });
         expect(course.status).toBe(201);
-        const png = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
+        const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==", "base64");
         const upload = await request(app).post(`/api/pets/${petId}/documents`).set(deleteEditorAuth)
             .attach("file", png, { filename: "shared.png", contentType: "image/png" });
         expect(upload.status).toBe(201);
@@ -105,8 +105,9 @@ describe("household access", () => {
 describe("medication courses and dose records", () => {
     it("creates, lists, updates and deletes a course and its dose records", async () => {
         const created = await request(app).post(`/api/pets/${petId}/medication-courses`).set(ownerAuth)
-            .send({ medicationName: "Example medicine", instructions: "Owner-entered instructions", startOn: "2026-12-01", endOn: "2026-12-10" });
+            .send({ medicationName: "Example medicine", instructions: "Take with food\nMorning and evening\tif needed", startOn: "2026-12-01", endOn: "2026-12-10" });
         expect(created.status).toBe(201);
+        expect(created.body.instructions).toBe("Take with food\nMorning and evening\tif needed");
         const courseId = created.body.id;
         const listed = await request(app).get(`/api/pets/${petId}/medication-courses`).set(ownerAuth);
         expect(listed.body).toHaveLength(1);
@@ -114,8 +115,9 @@ describe("medication courses and dose records", () => {
             .send({ medicationName: "Updated name", instructions: "", startOn: "2026-12-01", endOn: null })).status).toBe(200);
 
         const dose = await request(app).post(`/api/pets/${petId}/medication-courses/${courseId}/doses`).set(ownerAuth)
-            .send({ scheduledAt: "2026-12-02T09:00:00Z", amount: "1 tablet", administeredAt: null, notes: "" });
+            .send({ scheduledAt: "2026-12-02T09:00:00Z", amount: "1 tablet", administeredAt: null, notes: "Morning dose\nAfter breakfast\twith water" });
         expect(dose.status).toBe(201);
+        expect(dose.body.notes).toBe("Morning dose\nAfter breakfast\twith water");
         expect((await request(app).post(`/api/pets/${petId}/medication-courses/${courseId}/doses`).set(ownerAuth)
             .send({ scheduledAt: "2026-12-02T09:00:00Z", amount: "1 tablet" })).status).toBe(409);
         expect((await request(app).get(`/api/pets/${petId}/medication-courses/${courseId}/doses`).set(ownerAuth)).body).toHaveLength(1);
@@ -146,7 +148,7 @@ describe("private pet documents", () => {
     it("accepts supported files and enforces access for download and deletion", async () => {
         await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
             .send({ username: "household_viewer", role: "viewer" });
-        const png = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
+        const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==", "base64");
         const uploaded = await request(app).post(`/api/pets/${petId}/documents`).set(ownerAuth)
             .attach("file", png, { filename: "../private scan.png", contentType: "image/png" });
         expect(uploaded.status).toBe(201);
@@ -156,6 +158,7 @@ describe("private pet documents", () => {
         expect(download.status).toBe(200);
         expect(download.headers["content-type"]).toContain("image/png");
         expect(download.headers["x-content-type-options"]).toBe("nosniff");
+        expect(download.headers["content-disposition"]).toBe(`attachment; filename="document-${documentId}"`);
         expect((await request(app).get(`/api/pets/${petId}/documents`).set(viewerAuth)).status).toBe(200);
         expect((await request(app).get(`/api/pets/${petId}/documents/${documentId}/download`).set(editorAuth)).status).toBe(404);
         expect((await request(app).delete(`/api/pets/${petId}/documents/${documentId}`).set(viewerAuth)).status).toBe(404);
@@ -173,6 +176,12 @@ describe("private pet documents", () => {
         } finally {
             await db.exec("DROP TRIGGER IF EXISTS fail_document_audit");
         }
+    });
+
+    it("rejects truncated files even when their signatures look valid", async () => {
+        const truncated = await request(app).post(`/api/pets/${petId}/documents`).set(ownerAuth)
+            .attach("file", Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]), { filename: "truncated.png", contentType: "image/png" });
+        expect(truncated.status).toBe(415);
     });
 
     it("rejects files whose signature and declared MIME type are not allowed", async () => {
