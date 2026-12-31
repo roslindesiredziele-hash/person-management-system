@@ -14,7 +14,7 @@ type SessionUser = { id: number; username: string; role: "user" | "admin" };
 accountRouter.get("/export", async (_req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const people = await db.all(
-        "SELECT id, name, surname, age, pet, created_at FROM people WHERE created_by = ? ORDER BY id",
+        "SELECT id, name, surname, age, pet FROM people WHERE created_by = ? ORDER BY id",
         user.id
     );
     const pets = await db.all(
