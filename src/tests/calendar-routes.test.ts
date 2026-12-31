@@ -61,7 +61,7 @@ describe("private iCalendar feeds", () => {
             `INSERT INTO health_records
              (pet_id, kind, title, performed_on, next_due_on, created_by)
              VALUES (?, 'test', ?, ?, ?, ?)`,
-            [petId, "Injected\\r\\nATTENDEE:evil@example.test", today, addCalendarDays(today, 45), userId]
+            [petId, "Injected\r\nATTENDEE:evil@example.test", today, addCalendarDays(today, 45), userId]
         );
         await db.run(
             `INSERT INTO health_records
@@ -78,8 +78,8 @@ describe("private iCalendar feeds", () => {
         expect(response.text).toContain("BEGIN:VCALENDAR");
         expect(response.text.match(/BEGIN:VEVENT/g)?.length).toBe(3);
         expect(response.text).toContain("SUMMARY:Milo: Annual\\, check\\;\\\\ review");
-        expect(response.text).toContain("Injected\\\\nATTENDEE:evil@example.test");
-        expect(response.text).not.toContain("\\r\\nATTENDEE:evil@example.test");
+        expect(response.text).toContain("Injected\\nATTENDEE:evil@example.test");
+        expect(response.text).not.toContain("\r\nATTENDEE:evil@example.test");
         expect(response.text).toContain("\r\n ");
         expect(response.text).not.toContain("private owner notes");
         expect(response.text).not.toContain("25000");
