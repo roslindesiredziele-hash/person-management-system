@@ -100,8 +100,16 @@ export class PersonTab {
   protected saveEdit(): void {
     if (!this.editDraft || this.editingId === null) return;
     const draft = this.editDraft;
-    if (!draft.name.trim() || !draft.surname.trim() || !Number.isSafeInteger(draft.age) || draft.age < 0) {
-      this.errorMessage = 'Name and surname are required; age must be a non-negative integer.';
+    if (!draft.name.trim() || !draft.surname.trim() || !Number.isSafeInteger(draft.age) || draft.age < 0 || draft.age > 130) {
+      this.errorMessage = 'Name and surname are required; age must be a whole number from 0 to 130.';
+      return;
+    }
+    if (draft.phone && !/^[+0-9() -]{1,32}$/.test(draft.phone)) {
+      this.errorMessage = 'Enter a valid phone number.';
+      return;
+    }
+    if (draft.email && !/^[^ @]+@[^ @]+[.][^ @]+$/.test(draft.email)) {
+      this.errorMessage = 'Enter a valid email address.';
       return;
     }
 
