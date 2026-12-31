@@ -71,7 +71,7 @@ describe("private iCalendar feeds", () => {
         expect(response.text).toContain("BEGIN:VCALENDAR");
         expect(response.text.match(/BEGIN:VEVENT/g)?.length).toBe(2);
         expect(response.text).toContain("SUMMARY:Milo: Annual\\, check\\;\\\\ review");
-        expect(response.text).toContain("\\r\\n ");
+        expect(response.text).toContain("\r\n ");
         expect(response.text).not.toContain("private owner notes");
         expect(response.text).not.toContain("25000");
         expect(response.text).toContain("DTSTART;VALUE=DATE:");
