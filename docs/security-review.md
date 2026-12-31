@@ -29,6 +29,15 @@ The browser is treated as untrusted. API authorization is enforced by the backen
 - Email verification tokens are hashed, expire after 30 minutes and require explicit POST confirmation. Reminder emails are queued only for verified addresses; the outbox uses idempotency keys, bounded retries and a configured HTTPS webhook.
 - Private calendar feeds use 256-bit random tokens stored only as SHA-256 hashes, expire within 90 days and can be revoked. ICS output omits private notes/costs, escapes text and folds UTF-8 lines to the RFC 5545 limit; feed paths are redacted from logs.
 
+## Household access, medication records and private documents
+
+- Pet ownership remains the authority for household administration. The owner can grant or restore one account as `editor` or `viewer`; revocation timestamps preserve history while immediately removing active access. Administrators retain administrative access. Editors can write pet profile/care, medication and document data; viewers can read but cannot mutate. Only owners can grant or revoke household membership or delete/transfer the pet.
+- Pet list, detail, species and CSV endpoints include active household members. Care endpoints check the parent pet and distinguish read from write access. A revoked member is denied on subsequent requests; the API does not rely on frontend visibility for authorization.
+- Medication courses store the medication name, owner-entered instructions and date range. Dose records store scheduled time, amount/unit text, optional administration time and notes. ISO calendar dates and timezone-qualified timestamps are validated, duplicate scheduled course/time pairs return a conflict, and mutation events are audited. The application does not prescribe, calculate or recommend medication or dosage.
+- Document uploads accept one PDF, PNG or JPEG file per request, capped at 10 MiB. The server validates multipart structure, declared MIME type and file signature, generates an opaque UUID storage key, and writes files with restrictive permissions under `PRIVATE_DOCUMENTS_DIR` outside the static web root. Downloads require current pet access and are forced as attachments with `nosniff` and `private, no-store` headers. Editors/owners can upload and delete; viewers can list/download. Original filenames are metadata only and never form filesystem paths.
+- The Docker image and Compose service place private files under `/data/private-documents`, within the persistent `/data` volume. Pet and account deletion remove associated stored files after the database deletion commits; filesystem cleanup failures are logged and do not expose document content.
+- These controls reduce common upload and cross-account risks but do not replace malware scanning, content disarm/reconstruction, encryption-at-rest, per-account storage quotas, or an independent penetration test. Operators must protect the private volume and backups as sensitive records.
+
 ## Automated attack-oriented coverage
 
 The test suites exercise representative cases for:

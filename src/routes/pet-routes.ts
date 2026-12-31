@@ -6,6 +6,7 @@ import { requireAdmin, requireAuth } from "../auth/middleware.ts";
 import { parsePetInput, parseSearchText, parseSpeciesFilter } from "../validation.ts";
 import { writeAuditLog } from "../security/audit.ts";
 import { toCsv } from "../security/export-safety.ts";
+import { removeStoredPetDocuments } from "./household-routes.ts";
 import { likePattern, parseId, parseOptionalInt, parsePaging, parseSort } from "../query.ts";
 
 export const petRouter = Router();
@@ -189,8 +190,10 @@ petRouter.delete('/:id', async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const access = await petAccess(id, user);
     if (access !== "owner") { res.status(access ? 403 : 404).json({ error: "Only the pet owner can delete this pet" }); return; }
+    const documentRows = await db.all<{ storage_key: string }[]>("SELECT storage_key FROM pet_documents WHERE pet_id = ?", id);
     const result = await db.run("DELETE FROM pets WHERE id = ?", id);
     if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
+    await removeStoredPetDocuments(documentRows.map(row => row.storage_key)).catch(error => console.error("Pet document cleanup failed", error));
     await writeAuditLog(user.id, "pet.delete", "pet", id, {}, req.ip ?? null);
     res.status(200).json({ message: `Pet with id ${id} deleted successfully` });
 });

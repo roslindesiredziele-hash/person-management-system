@@ -29,6 +29,7 @@ ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=2001
 ENV DATABASE_PATH=/data/app.sqlite3
+ENV PRIVATE_DOCUMENTS_DIR=/data/private-documents
 
 RUN mkdir -p /data && chown node:node /data
 COPY --from=build --chown=node:node /app/package.json ./package.json

@@ -16,11 +16,19 @@ type Access = "owner" | "editor" | "viewer" | null;
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const DOCUMENT_ROOT = path.resolve(process.env.PRIVATE_DOCUMENTS_DIR ?? "./data/private-documents");
 
+export async function removeStoredPetDocuments(storageKeys: string[]): Promise<void> {
+    for (const key of storageKeys) {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) continue;
+        await unlink(path.join(DOCUMENT_ROOT, key)).catch(error => {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        });
+    }
+}
+
 async function petAccess(petId: number, user: User, write = false): Promise<Access> {
-    if (user.role === "admin") return "owner";
     const pet = await db.get<{ created_by: number }>("SELECT created_by FROM pets WHERE id = ?", petId);
     if (!pet) return null;
-    if (pet.created_by === user.id) return "owner";
+    if (user.role === "admin" || pet.created_by === user.id) return "owner";
     const member = await db.get<{ role: "editor" | "viewer" }>(
         "SELECT role FROM pet_household_members WHERE pet_id = ? AND user_id = ? AND revoked_at IS NULL",
         [petId, user.id]
@@ -301,6 +309,7 @@ householdRouter.get("/:petId/documents/:documentId/download", async (req: Reques
         "SELECT storage_key, original_name, media_type FROM pet_documents WHERE id = ? AND pet_id = ?", [documentId, petId]
     );
     if (!doc) { res.status(404).json({ error: "Document not found" }); return; }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(doc.storage_key)) { res.status(404).json({ error: "Document not found" }); return; }
     const target = path.join(DOCUMENT_ROOT, doc.storage_key);
     const bytes = await readFile(target);
     res.set({
