@@ -299,6 +299,8 @@ person-management-system/
 └── README.md
 ~~~
 
+See [docs/security-review.md](docs/security-review.md) for the threat model, automated attack-oriented coverage, audit retention policy and deployment limitations.
+
 ## Security model and remaining deployment considerations
 
 This remains an academic/portfolio application and has not undergone an independent security audit. The current application implements these controls:
