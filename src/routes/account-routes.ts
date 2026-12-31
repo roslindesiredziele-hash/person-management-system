@@ -141,6 +141,21 @@ accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async 
         await db.run("DELETE FROM reminders WHERE user_id = ?", user.id);
         await db.run("DELETE FROM email_outbox WHERE user_id = ?", user.id);
         await db.run("DELETE FROM notification_settings WHERE user_id = ?", user.id);
+        const linkedForeignPets = await db.get<{ count: number }>(
+            `SELECT COUNT(*) AS count
+             FROM pets
+             JOIN people ON people.id = pets.owner_id
+             WHERE people.created_by = ? AND pets.created_by <> ?`,
+            [user.id, user.id]
+        );
+        if ((linkedForeignPets?.count ?? 0) > 0) {
+            await db.exec("ROLLBACK");
+            transactionOpen = false;
+            res.status(409).json({
+                error: "Account cannot be deleted while its people records are linked to pets owned by another account"
+            });
+            return;
+        }
         await db.run("DELETE FROM pets WHERE created_by = ?", user.id);
         await db.run("DELETE FROM people WHERE created_by = ?", user.id);
         // Remove account-linked identifiers from historical audit events before deleting the user.
