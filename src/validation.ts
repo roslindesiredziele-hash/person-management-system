@@ -7,6 +7,8 @@ const PERSON_PET_MAX = 100;
 const PET_NAME_MAX = 100;
 const PET_SPECIES_MAX = 50;
 const PET_BREED_MAX = 100;
+const PET_COLOUR_MAX = 100;
+const PET_NOTES_MAX = 2000;
 const PERSON_MAX_AGE = 130;
 const SEARCH_MAX_LENGTH = 200;
 
@@ -83,10 +85,32 @@ export interface PetInput {
     breed: string | null;
     age: number | null;
     ownerId: number;
+    birthDate: string | null;
+    birthDateEstimated: boolean;
+    sex: "female" | "male" | "unknown" | null;
+    neutered: boolean | null;
+    microchipNumber: string | null;
+    colour: string | null;
+    status: "active" | "deceased" | "rehomed";
+    notes: string | null;
 }
 
-export function parsePetInput(raw: unknown): Parsed<PetInput> {
-    const { name, species, breed, age, ownerId } = asBody(raw);
+function isIsoDate(value: unknown): value is string {
+    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function optionalText(value: unknown, maxLength: number): string | null | undefined {
+    if (value === undefined || value === null || value === "") return null;
+    return isValidText(value, maxLength) ? value.trim() : undefined;
+}
+
+export function parsePetInput(raw: unknown, today = new Date().toISOString().slice(0, 10)): Parsed<PetInput> {
+    const {
+        name, species, breed, age, ownerId, birthDate, birthDateEstimated,
+        sex, neutered, microchipNumber, colour, status, notes
+    } = asBody(raw);
     if (!isValidText(name, PET_NAME_MAX)) return { ok: false, error: "wrong name" };
     if (!isValidText(species, PET_SPECIES_MAX)) return { ok: false, error: "wrong species" };
     if (breed !== undefined && breed !== null && breed !== "" && !isValidText(breed, PET_BREED_MAX)) {
@@ -99,19 +123,50 @@ export function parsePetInput(raw: unknown): Parsed<PetInput> {
     if (typeof ownerId !== "number" || !Number.isSafeInteger(ownerId) || ownerId <= 0) {
         return { ok: false, error: "wrong ownerId" };
     }
+    if (birthDate !== undefined && birthDate !== null && birthDate !== "" &&
+        (!isIsoDate(birthDate) || birthDate > today)) {
+        return { ok: false, error: "wrong birthDate" };
+    }
+    if (birthDateEstimated !== undefined && typeof birthDateEstimated !== "boolean") {
+        return { ok: false, error: "wrong birthDateEstimated" };
+    }
+    if (sex !== undefined && sex !== null && !["female", "male", "unknown"].includes(String(sex))) {
+        return { ok: false, error: "wrong sex" };
+    }
+    if (neutered !== undefined && neutered !== null && typeof neutered !== "boolean") {
+        return { ok: false, error: "wrong neutered" };
+    }
+    const chip = optionalText(microchipNumber, 64);
+    if (chip === undefined || (chip !== null && !/^[A-Za-z0-9 -]+$/.test(chip))) {
+        return { ok: false, error: "wrong microchipNumber" };
+    }
+    const parsedColour = optionalText(colour, PET_COLOUR_MAX);
+    if (parsedColour === undefined) return { ok: false, error: "wrong colour" };
+    const parsedNotes = optionalText(notes, PET_NOTES_MAX);
+    if (parsedNotes === undefined) return { ok: false, error: "wrong notes" };
+    if (status !== undefined && !["active", "deceased", "rehomed"].includes(String(status))) {
+        return { ok: false, error: "wrong status" };
+    }
     return {
         ok: true,
         value: {
             name: name.trim(),
             species: species.trim(),
             breed: typeof breed === "string" && breed !== "" ? breed.trim() : null,
-            age: typeof age === "number" ? age : null,
+            age: typeof age === "number" && !birthDate ? age : null,
             ownerId,
-        },
+            birthDate: typeof birthDate === "string" && birthDate !== "" ? birthDate : null,
+            birthDateEstimated: birthDate ? birthDateEstimated === true : false,
+            sex: sex === "female" || sex === "male" || sex === "unknown" ? sex : null,
+            neutered: typeof neutered === "boolean" ? neutered : null,
+            microchipNumber: chip,
+            colour: parsedColour,
+            status: status === "deceased" || status === "rehomed" ? status : "active",
+            notes: parsedNotes
+        }
     };
 }
 
-/** Missing or ordinary whitespace-only search queries become an empty string; control characters are rejected. */
 export function parseSearchText(raw: unknown): Parsed<string> {
     if (raw === undefined) return { ok: true, value: "" };
     if (typeof raw !== "string") return { ok: false, error: "wrong search query" };
