@@ -489,7 +489,7 @@ export async function migratePrivateDocumentsSchema(database: DatabaseConnection
                 original_name TEXT NOT NULL,
                 media_type TEXT NOT NULL CHECK (media_type IN ('application/pdf', 'image/jpeg', 'image/png')),
                 size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760),
-                uploaded_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
             CREATE INDEX IF NOT EXISTS idx_pet_documents_pet ON pet_documents(pet_id, created_at DESC);
@@ -512,7 +512,7 @@ export async function migrateHouseholdMedicationSchema(database: DatabaseConnect
                 pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 role TEXT NOT NULL CHECK (role IN ('editor', 'viewer')),
-                invited_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                invited_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 revoked_at TEXT,
                 UNIQUE (pet_id, user_id)
@@ -526,7 +526,7 @@ export async function migrateHouseholdMedicationSchema(database: DatabaseConnect
                 instructions TEXT,
                 start_on TEXT NOT NULL,
                 end_on TEXT,
-                created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 CHECK (end_on IS NULL OR end_on >= start_on)
             );
@@ -539,7 +539,7 @@ export async function migrateHouseholdMedicationSchema(database: DatabaseConnect
                 amount TEXT NOT NULL CHECK (length(trim(amount)) BETWEEN 1 AND 80),
                 administered_at TEXT,
                 notes TEXT,
-                created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 UNIQUE (course_id, scheduled_at)
             );
