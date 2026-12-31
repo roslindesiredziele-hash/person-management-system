@@ -200,6 +200,9 @@ export async function migrateSecuritySchema(
         if (!userColumns.has("mfa_recovery_hashes")) {
             await database.exec("ALTER TABLE users ADD COLUMN mfa_recovery_hashes TEXT");
         }
+        if (!userColumns.has("mfa_last_counter")) {
+            await database.exec("ALTER TABLE users ADD COLUMN mfa_last_counter INTEGER");
+        }
 
         const peopleColumns = await columns("people");
         if (!peopleColumns.has("created_by")) {
