@@ -121,6 +121,20 @@ describe('authentication', () => {
         expect(getSetCookies(verified).some((value) => value.startsWith('pms_session='))).toBe(true);
     });
 
+    it('allows only one concurrent MFA enable operation', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const auth = await authHeader('mfa_enable_race');
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
+        expect(setup.status).toBe(200);
+        const code = currentTotp(setup.body.secret);
+        const [first, second] = await Promise.all([
+            request(app).post('/api/auth/mfa/enable').set(auth).send({ code }),
+            request(app).post('/api/auth/mfa/enable').set(auth).send({ code })
+        ]);
+        expect([first.status, second.status].sort((a, b) => a - b)).toEqual([200, 409]);
+    });
+
     it('rejects a session after its token version is revoked', async () => {
         const registration = await request(app).post('/api/auth/register')
             .send({ username: 'revoked_session', password: 'valid-password-1' });
