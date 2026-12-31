@@ -100,15 +100,26 @@ accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async 
         res.status(401).json({ error: "Current password is incorrect" });
         return;
     }
-    if (account.role === "admin" && account.mfa_enabled !== 1) {
-        res.status(403).json({ error: "Enable MFA before deleting an administrator account" });
-        return;
-    }
     let transactionOpen = false;
     try {
         await db.exec("BEGIN IMMEDIATE");
         transactionOpen = true;
-        if (account.role === "admin") {
+        const currentAccount = await db.get<{ role: "user" | "admin"; mfa_enabled: number }>(
+            "SELECT role, mfa_enabled FROM users WHERE id = ?", user.id
+        );
+        if (!currentAccount) {
+            await db.exec("ROLLBACK");
+            transactionOpen = false;
+            res.status(404).json({ error: "Account not found" });
+            return;
+        }
+        if (currentAccount.role === "admin" && currentAccount.mfa_enabled !== 1) {
+            await db.exec("ROLLBACK");
+            transactionOpen = false;
+            res.status(403).json({ error: "Enable MFA before deleting an administrator account" });
+            return;
+        }
+        if (currentAccount.role === "admin") {
             const admins = await db.get<{ count: number }>("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'");
             if ((admins?.count ?? 0) <= 1) {
                 await db.exec("ROLLBACK");
