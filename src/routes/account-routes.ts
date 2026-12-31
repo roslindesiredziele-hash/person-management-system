@@ -143,9 +143,17 @@ accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async 
         await db.run("DELETE FROM notification_settings WHERE user_id = ?", user.id);
         await db.run("DELETE FROM pets WHERE created_by = ?", user.id);
         await db.run("DELETE FROM people WHERE created_by = ?", user.id);
-        await writeAuditLog(user.id, "privacy.account_deleted", "user", user.id, {}, req.ip ?? null);
+        // Remove account-linked identifiers from historical audit events before deleting the user.
+        await db.run(
+            `UPDATE audit_log
+             SET actor_user_id = NULL, entity_id = NULL, request_ip = NULL, metadata_json = '{}'
+             WHERE actor_user_id = ? OR (entity_type = 'user' AND entity_id = ?)`,
+            [user.id, user.id]
+        );
         const deleted = await db.run("DELETE FROM users WHERE id = ?", user.id);
         if (deleted.changes !== 1) throw new Error("Account deletion did not remove exactly one user");
+        // Keep an anonymous deletion event without retaining the deleted account ID or request IP.
+        await writeAuditLog(null, "privacy.account_deleted", "user", null, {}, null);
         await db.exec("COMMIT");
         transactionOpen = false;
         clearSessionCookies(res);
