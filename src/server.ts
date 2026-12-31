@@ -22,7 +22,7 @@ app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: false, limit: "1kb" }));
 
 morgan.token("path", (req) => {
-    const path = (req.url ?? "").split("?", 1)[0] || "/";
+    const path = (req.originalUrl ?? req.url ?? "").split("?", 1)[0] || "/";
     return path.startsWith("/api/shared/") ? "/api/shared/[redacted]" : path;
 });
 app.use(morgan(":method :path :status :response-time ms - :res[content-length]"));
@@ -45,7 +45,8 @@ app.use("/api/dashboard", dashboardRouter);
 
 // Serve Angular client-side routes while keeping unknown API routes as JSON 404s.
 app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.method !== "GET" || req.path === "/api" || req.path.startsWith("/api/")) {
+    const hasDotfileSegment = req.path.split("/").some((segment) => segment.startsWith("."));
+    if (req.method !== "GET" || req.path === "/api" || req.path.startsWith("/api/") || hasDotfileSegment) {
         next();
         return;
     }
