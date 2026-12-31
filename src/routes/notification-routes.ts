@@ -72,7 +72,7 @@ notificationRouter.get("/", async (_req: Request, res: Response) => {
     });
 });
 
-notificationRouter.put("/", async (req: Request, res: Response) => {
+notificationRouter.put("/", settingsWriteLimiter, async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const email = req.body?.email;
     const daysBefore = parseDaysBefore(req.body?.daysBefore);
