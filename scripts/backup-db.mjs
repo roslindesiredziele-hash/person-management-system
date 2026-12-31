@@ -9,12 +9,14 @@ const destination = resolve(process.argv[2] ?? `./backups/app-${timestamp}.sqlit
 const sourcePath = resolve(source);
 if (sourcePath === destination) throw new Error("Backup destination must differ from the live database.");
 
+let destinationExists = false;
 try {
     await access(destination);
-    throw new Error(`Backup destination already exists: ${destination}`);
+    destinationExists = true;
 } catch (error) {
-    if (error instanceof Error && "code" in error && error.code !== "ENOENT") throw error;
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
 }
+if (destinationExists) throw new Error(`Backup destination already exists: ${destination}`);
 
 await mkdir(dirname(destination), { recursive: true });
 const database = new Database(sourcePath, { readonly: true, fileMustExist: true });
