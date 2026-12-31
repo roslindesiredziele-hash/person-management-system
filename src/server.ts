@@ -14,7 +14,7 @@ app.use(securityHeaders);
 app.use(express.json({ limit: "16kb" }));
 
 app.use(morgan("dev"));
-app.use(express.static("./public"));
+app.use(express.static("./public", { dotfiles: "deny" }));
 
 app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok' });
@@ -23,6 +23,11 @@ app.get('/api/health', (_req: Request, res: Response) => {
 app.use('/api/auth', authRouter);
 app.use('/api/persons', personRouterDb);
 app.use('/api/pets', petRouter);
+
+// Keep unknown API routes in the same JSON response format as the API.
+app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Not found' });
+});
 
 // Malformed JSON bodies and unexpected failures get a JSON error instead of an HTML stack trace.
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
