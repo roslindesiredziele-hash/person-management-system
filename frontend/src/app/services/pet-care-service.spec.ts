@@ -17,7 +17,12 @@ describe("PetCareService", () => {
 
     it("uses pet-scoped profile, record and weight endpoints", () => {
         service.getProfile(7).subscribe();
-        expect(http.expectOne("api/pets/7/profile").request.method).toBe("GET").flush;
+        const profile = http.expectOne("api/pets/7/profile");
+        expect(profile.request.method).toBe("GET");
+        profile.flush({
+            id: 7, birthDate: null, birthDateEstimated: false, sex: "unknown",
+            neutered: null, microchipNumber: null, colour: null, status: "active", notes: null
+        });
         service.getRecords(7).subscribe();
         expect(http.expectOne("api/pets/7/records").request.method).toBe("GET");
         service.getWeights(7).subscribe();
