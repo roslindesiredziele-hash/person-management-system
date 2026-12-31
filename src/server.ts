@@ -12,6 +12,7 @@ import { notificationRouter, notificationPublicRouter } from "./routes/notificat
 import { securityHeaders } from "./security/headers.ts";
 import { startNotificationWorker } from "./notifications/worker.ts";
 import { calendarRouter, publicCalendarRouter } from "./routes/calendar-routes.ts";
+import { householdRouter } from "./routes/household-routes.ts";
 
 const app: Express = express();
 const port: number = Number(process.env.PORT ?? 2001);
@@ -45,6 +46,7 @@ app.use("/api/calendar", publicCalendarRouter);
 app.use("/api/pets", shareRouter);
 app.use("/api/shared", publicShareRouter);
 app.use("/api/persons", personRouterDb);
+app.use("/api/pets", householdRouter);
 app.use("/api/pets", petCareRouter);
 app.use("/api/pets", petRouter);
 app.use("/api/dashboard", dashboardRouter);
