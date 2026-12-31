@@ -136,7 +136,7 @@ function parsePetProfile(raw: unknown): { ok: true; value: PetProfileInput } | {
     if (birthDate !== null && (!validDate(birthDate) || birthDate > new Date().toISOString().slice(0, 10))) {
         return { ok: false, error: "birthDate must be a valid date no later than today" };
     }
-    if (typeof estimated !== "boolean") return { ok: false, error: "wrong birthDateEstimated" };
+    if (typeof estimated !== "boolean" || (birthDate === null && estimated)) return { ok: false, error: "wrong birthDateEstimated" };
     if (sex !== "female" && sex !== "male" && sex !== "unknown") return { ok: false, error: "wrong sex" };
     if (neutered !== null && typeof neutered !== "boolean") return { ok: false, error: "wrong neutered" };
     if (microchipNumber === undefined || colour === undefined || notes === undefined) {
@@ -162,7 +162,7 @@ function parsePetProfile(raw: unknown): { ok: true; value: PetProfileInput } | {
 async function visiblePet(petId: number, user: SessionUser): Promise<boolean> {
     const row = await db.get<{ id: number }>(
         "SELECT id FROM pets WHERE id = ? AND (created_by = ? OR ? = 'admin')",
-        [petId, user.id, user.role]
+        [petId]
     );
     return Boolean(row);
 }
@@ -243,7 +243,7 @@ petCareRouter.get("/:petId/records", async (req: Request, res: Response) => {
                 next_due_on AS nextDueOn, repeat_every_days AS repeatEveryDays,
                 provider_id AS providerId, batch_or_dose AS batchOrDose,
                 cost_cents AS costCents, notes, created_at AS createdAt
-         FROM health_records WHERE pet_id = ? AND (created_by = ? OR ? = 'admin')
+         FROM health_records WHERE pet_id = ?
          ORDER BY performed_on DESC, id DESC`,
         [petId, user.id, user.role]
     );
@@ -290,9 +290,9 @@ petCareRouter.put("/:petId/records/:recordId", async (req: Request, res: Respons
     const result = await db.run(
         `UPDATE health_records SET kind = ?, title = ?, performed_on = ?, next_due_on = ?,
          repeat_every_days = ?, provider_id = ?, batch_or_dose = ?, cost_cents = ?, notes = ?
-         WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')`,
+         WHERE id = ? AND pet_id = ?`,
         [v.kind, v.title, v.performedOn, v.nextDueOn, v.repeatEveryDays, v.providerId,
-         v.batchOrDose, v.costCents, v.notes, recordId, petId, user.id, user.role]
+         v.batchOrDose, v.costCents, v.notes, recordId, petId]
     );
     if (result.changes !== 1) { res.status(404).json({ error: "Health record not found" }); return; }
     await writeAuditLog(user.id, "pet.health_record.update", "health_record", recordId, { petId, kind: v.kind }, req.ip ?? null);
@@ -306,8 +306,8 @@ petCareRouter.delete("/:petId/records/:recordId", async (req: Request, res: Resp
     const user = res.locals.user as SessionUser;
     if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
     const result = await db.run(
-        "DELETE FROM health_records WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')",
-        [recordId, petId, user.id, user.role]
+        "DELETE FROM health_records WHERE id = ? AND pet_id = ?",
+        [recordId, petId]
     );
     if (result.changes !== 1) { res.status(404).json({ error: "Health record not found" }); return; }
     await writeAuditLog(user.id, "pet.health_record.delete", "health_record", recordId, { petId }, req.ip ?? null);
@@ -321,7 +321,7 @@ petCareRouter.get("/:petId/weights", async (req: Request, res: Response) => {
     if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
     const rows = await db.all(
         `SELECT id, pet_id AS petId, measured_on AS measuredOn, weight_grams AS weightGrams
-         FROM weights WHERE pet_id = ? AND (created_by = ? OR ? = 'admin')
+         FROM weights WHERE pet_id = ?
          ORDER BY measured_on ASC, id ASC`,
         [petId, user.id, user.role]
     );
@@ -358,8 +358,8 @@ petCareRouter.delete("/:petId/weights/:weightId", async (req: Request, res: Resp
     const user = res.locals.user as SessionUser;
     if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
     const result = await db.run(
-        "DELETE FROM weights WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')",
-        [weightId, petId, user.id, user.role]
+        "DELETE FROM weights WHERE id = ? AND pet_id = ?",
+        [weightId, petId]
     );
     if (result.changes !== 1) { res.status(404).json({ error: "Weight entry not found" }); return; }
     await writeAuditLog(user.id, "pet.weight.delete", "weight", weightId, { petId }, req.ip ?? null);
