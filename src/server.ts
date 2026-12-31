@@ -11,6 +11,7 @@ import { shareRouter, publicShareRouter } from "./routes/share-routes.ts";
 import { notificationRouter, notificationPublicRouter } from "./routes/notification-routes.ts";
 import { securityHeaders } from "./security/headers.ts";
 import { startNotificationWorker } from "./notifications/worker.ts";
+import { calendarRouter, publicCalendarRouter } from "./routes/calendar-routes.ts";
 
 const app: Express = express();
 const port: number = Number(process.env.PORT ?? 2001);
@@ -24,7 +25,9 @@ app.use(express.urlencoded({ extended: false, limit: "1kb" }));
 morgan.token("path", (req) => {
     const originalUrl = (req as unknown as { originalUrl?: string }).originalUrl ?? req.url ?? "";
     const path = originalUrl.split("?", 1)[0] || "/";
-    return path.startsWith("/api/shared/") ? "/api/shared/[redacted]" : path;
+    if (path.startsWith("/api/shared/")) return "/api/shared/[redacted]";
+    if (path.startsWith("/api/calendar/") && path.endsWith(".ics")) return "/api/calendar/[redacted].ics";
+    return path;
 });
 app.use(morgan(":method :path :status :response-time ms - :res[content-length]"));
 app.use(express.static("./public", { dotfiles: "deny" }));
@@ -37,6 +40,8 @@ app.use("/api/auth", authRouter);
 app.use("/api/account", accountRouter);
 app.use("/api/settings/notifications", notificationRouter);
 app.use("/api/notifications", notificationPublicRouter);
+app.use("/api/calendar/feeds", calendarRouter);
+app.use("/api/calendar", publicCalendarRouter);
 app.use("/api/pets", shareRouter);
 app.use("/api/shared", publicShareRouter);
 app.use("/api/persons", personRouterDb);
