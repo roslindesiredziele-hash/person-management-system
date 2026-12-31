@@ -189,17 +189,32 @@ petRouter.patch('/:id/ownership', requireAdmin, async (req: Request, res: Respon
     const target = await db.get<{ id: number }>("SELECT id FROM users WHERE id = ?", newOwnerId);
     if (!target) { res.status(400).json({ error: 'Target account not found' }); return; }
     const user = res.locals.user as SessionUser;
-    let result: { changes: number };
+    let transactionOpen = false;
     try {
-        result = await db.run("UPDATE pets SET created_by = ? WHERE id = ?", [newOwnerId, id]);
+        await db.exec("BEGIN IMMEDIATE");
+        transactionOpen = true;
+        const result = await db.run("UPDATE pets SET created_by = ? WHERE id = ?", [newOwnerId, id]);
+        if (result.changes === 0) {
+            await db.exec("ROLLBACK");
+            transactionOpen = false;
+            res.status(404).json({ error: 'Pet not found' });
+            return;
+        }
+        // Ownership transfer and share-link revocation commit as one unit.
+        await db.run(
+            "UPDATE share_links SET revoked_at = ? WHERE pet_id = ? AND revoked_at IS NULL",
+            [new Date().toISOString(), id]
+        );
+        await writeAuditLog(user.id, "pet.transfer", "pet", id, { newOwnerId }, req.ip ?? null);
+        await db.exec("COMMIT");
+        transactionOpen = false;
+        res.status(204).end();
     } catch (error) {
+        if (transactionOpen) await db.exec("ROLLBACK");
         if (error instanceof Error && /idx_pets_account_microchip|UNIQUE constraint failed: pets.created_by, pets.microchip_number/.test(error.message)) {
             res.status(409).json({ error: 'Target account already has a pet with this microchip number' });
             return;
         }
         throw error;
     }
-    if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
-    await writeAuditLog(user.id, "pet.transfer", "pet", id, { newOwnerId }, req.ip ?? null);
-    res.status(204).end();
 });

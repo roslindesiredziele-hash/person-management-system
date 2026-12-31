@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDatabase, migrateLegacyAnimals, migrateSecuritySchema, migratePetCareSchema, migrateCareDashboardSchema } from "../db.ts";
+import { createDatabase, migrateLegacyAnimals, migrateSecuritySchema, migratePetCareSchema, migrateCareDashboardSchema, migrateOperationsPrivacySchema } from "../db.ts";
 
 let migrationDb: ReturnType<typeof createDatabase>;
 
@@ -121,6 +121,8 @@ describe("security schema migration", () => {
         await migratePetCareSchema(migrationDb);
         await migrateCareDashboardSchema(migrationDb);
         await migrateCareDashboardSchema(migrationDb);
+        await migrateOperationsPrivacySchema(migrationDb);
+        await migrateOperationsPrivacySchema(migrationDb);
 
         const userColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(users)");
         const peopleColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(people)");
@@ -142,7 +144,7 @@ describe("security schema migration", () => {
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         );
         expect(tables.map((table) => table.name)).toEqual(expect.arrayContaining([
-            "audit_log", "rate_limit_buckets", "mfa_login_challenges", "health_records", "weights"
+            "audit_log", "rate_limit_buckets", "mfa_login_challenges", "health_records", "weights", "notification_settings", "reminders", "email_outbox", "share_links"
         ]));
     });
 });

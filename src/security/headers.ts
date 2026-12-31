@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 
-const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const APP_CSP = [
     "default-src 'none'",
     "script-src 'self'",
