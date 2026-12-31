@@ -210,6 +210,28 @@ describe('authentication', () => {
         expect((await request(app).post('/api/auth/mfa/verify').send(payload)).status).toBe(401);
     });
 
+    it('returns JSON errors for malformed and oversized JSON bodies', async () => {
+        const malformed = await request(app).post('/api/auth/register')
+            .set('Content-Type', 'application/json').send('{"username":');
+        expect(malformed.status).toBe(400);
+        expect(malformed.headers['content-type']).toContain('application/json');
+
+        const oversizedBody = JSON.stringify({
+            username: 'oversized_body',
+            password: 'valid-password-1',
+            extra: 'x'.repeat(17 * 1024)
+        });
+        const oversized = await request(app).post('/api/auth/register')
+            .set('Content-Type', 'application/json').send(oversizedBody);
+        expect(oversized.status).toBe(413);
+        expect(oversized.body).toEqual({ error: 'request body too large' });
+    });
+
+    it('denies requests for static dotfiles', async () => {
+        const response = await request(app).get('/.env');
+        expect([403, 404]).toContain(response.status);
+    });
+
     it('returns JSON for unknown API routes', async () => {
         const response = await request(app).get('/api/not-a-real-endpoint');
         expect(response.status).toBe(404);
