@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import type { PetDb } from "../models/pet_model.ts";
 import { db } from "../db.ts";
 import { requireAdmin, requireAuth } from "../auth/middleware.ts";
-import { parsePetInput, parseSearchText } from "../validation.ts";
+import { parsePetInput, parseSearchText, parseSpeciesFilter } from "../validation.ts";
 import { writeAuditLog } from "../security/audit.ts";
 import { toCsv } from "../security/export-safety.ts";
 import { likePattern, parseId, parseOptionalInt, parsePaging, parseSort } from "../query.ts";
@@ -49,8 +49,15 @@ petRouter.get('/', async (req: Request, res: Response) => {
         where.push(`(pets.name LIKE ? ESCAPE '\\' OR pets.species LIKE ? ESCAPE '\\' OR COALESCE(pets.breed, '') LIKE ? ESCAPE '\\' OR people.name || ' ' || people.surname LIKE ? ESCAPE '\\')`);
         params.push(pattern, pattern, pattern, pattern);
     }
-    const species = typeof req.query.species === 'string' ? req.query.species.trim() : '';
-    if (species) { where.push('pets.species = ? COLLATE NOCASE'); params.push(species); }
+    const speciesFilter = parseSpeciesFilter(req.query.species);
+    if (!speciesFilter.ok) {
+        res.status(400).json({ error: speciesFilter.error });
+        return;
+    }
+    if (speciesFilter.value) {
+        where.push('pets.species = ? COLLATE NOCASE');
+        params.push(speciesFilter.value);
+    }
 
     const ownerId = parseOptionalInt(req.query.ownerId, 'ownerId');
     const minAge = parseOptionalInt(req.query.minAge, 'minAge');
