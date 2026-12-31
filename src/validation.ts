@@ -56,10 +56,13 @@ export interface PersonInput {
     surname: string;
     age: number;
     pet: string | null;
+    contactRole: "owner" | "vet" | "sitter" | "emergency";
+    phone: string | null;
+    email: string | null;
 }
 
 export function parsePersonInput(raw: unknown): Parsed<PersonInput> {
-    const { name, surname, age, pet } = asBody(raw);
+    const { name, surname, age, pet, contactRole, phone, email } = asBody(raw);
     if (!isValidText(name, PERSON_NAME_MAX)) return { ok: false, error: "wrong name" };
     if (!isValidText(surname, PERSON_NAME_MAX)) return { ok: false, error: "wrong surname" };
     if (typeof age !== "number" || !Number.isSafeInteger(age) || age < 0 || age > PERSON_MAX_AGE) {
@@ -68,13 +71,28 @@ export function parsePersonInput(raw: unknown): Parsed<PersonInput> {
     if (pet !== undefined && pet !== null && pet !== "" && !isValidText(pet, PERSON_PET_MAX)) {
         return { ok: false, error: "wrong pet" };
     }
+    const role = contactRole === undefined ? "owner" : contactRole;
+    if (typeof role !== "string" || !["owner", "vet", "sitter", "emergency"].includes(role)) {
+        return { ok: false, error: "wrong contactRole" };
+    }
+    const parsedPhone = optionalText(phone, 32);
+    if (parsedPhone === undefined || (parsedPhone !== null && !/^[+0-9() -]+$/.test(parsedPhone))) {
+        return { ok: false, error: "wrong phone" };
+    }
+    const parsedEmail = optionalText(email, 254);
+    if (parsedEmail === undefined || (parsedEmail !== null && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(parsedEmail))) {
+        return { ok: false, error: "wrong email" };
+    }
     return {
         ok: true,
         value: {
             name: name.trim(),
             surname: surname.trim(),
             age,
-            pet: typeof pet === "string" && pet !== "" ? pet.trim() : null
+            pet: typeof pet === "string" && pet !== "" ? pet.trim() : null,
+            contactRole: role as "owner" | "vet" | "sitter" | "emergency",
+            phone: parsedPhone,
+            email: parsedEmail
         }
     };
 }
