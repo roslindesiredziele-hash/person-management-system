@@ -105,7 +105,7 @@ export function verifyTotp(secret: string, supplied: string, now = Date.now()): 
 }
 
 export function generateRecoveryCodes(count = 8): string[] {
-    return Array.from({ length: count }, () => randomBytes(8).toString("hex"));
+    return Array.from({ length: count }, () => randomBytes(16).toString("hex"));
 }
 
 export function hashRecoveryCode(code: string): string {
