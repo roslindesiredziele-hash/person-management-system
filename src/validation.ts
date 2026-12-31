@@ -177,7 +177,7 @@ export function parsePetInput(raw: unknown, today = new Date().toISOString().sli
             birthDateEstimated: birthDate ? birthDateEstimated === true : false,
             sex: sex === "female" || sex === "male" || sex === "unknown" ? sex : null,
             neutered: typeof neutered === "boolean" ? neutered : null,
-            microchipNumber: chip,
+            microchipNumber: chip === null ? null : chip.toUpperCase(),
             colour: parsedColour,
             status: status === "deceased" || status === "rehomed" ? status : "active",
             notes: parsedNotes
