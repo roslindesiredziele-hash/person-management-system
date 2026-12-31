@@ -87,7 +87,7 @@ describe("account deletion", () => {
     it("prevents deletion of the last administrator account", async () => {
         const adminAuth = await authHeader("last_admin_privacy_user");
         const admin = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", "last_admin_privacy_user");
-        await db.run("UPDATE users SET role = 'admin' WHERE id = ?", admin!.id);
+        await db.run("UPDATE users SET role = 'admin', mfa_enabled = 1 WHERE id = ?", admin!.id);
         const response = await request(app).delete("/api/account").set(adminAuth).send({ password: PASSWORD });
         expect(response.status).toBe(409);
         expect(await db.get("SELECT id FROM users WHERE id = ?", admin!.id)).toBeTruthy();
