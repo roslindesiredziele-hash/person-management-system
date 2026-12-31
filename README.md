@@ -325,7 +325,17 @@ Marking a repeating care record complete is transactional: the source record is 
 **Docker and SQLite operations**
 - The Docker image builds the Angular frontend and Express backend, serves the SPA and API from one container, runs as the non-root Node user, and stores SQLite in the persistent `/data` volume.
 - Copy `.env.example` to `.env`, replace all secrets and origins, then run `docker compose up --build -d`. Configure HTTPS at a trusted reverse proxy; do not expose the container directly to the public internet without TLS and proxy hardening.
-- Bootstrap the first administrator as a one-off command using temporary environment variables, not values committed to `.env` or shell history.
+- Inspect startup with `docker compose logs -f app`. The image serves the Angular app and API from the same origin.
+- Bootstrap the first administrator as a one-off command using temporary environment variables, not values committed to `.env` or shell history:
+
+~~~bash
+read -r -p "Administrator username: " BOOTSTRAP_ADMIN_USERNAME
+read -r -s -p "Administrator password: " BOOTSTRAP_ADMIN_PASSWORD; echo
+export BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
+docker compose run --rm -e BOOTSTRAP_ADMIN_USERNAME -e BOOTSTRAP_ADMIN_PASSWORD app npm run bootstrap-admin
+unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
+~~~
+
 - Create an online SQLite backup with `npm run backup -- /data/backups/app.sqlite3`. Restore only to a new file with `npm run restore -- /data/backups/app.sqlite3 /data/app-restored.sqlite3`; stop the application first, check the restored database and then point `DATABASE_PATH` at the new file.
 - Protect backups as sensitive data and rehearse restore procedures before relying on them.
 
