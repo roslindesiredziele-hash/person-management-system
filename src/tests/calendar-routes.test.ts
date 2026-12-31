@@ -31,7 +31,7 @@ beforeEach(async () => {
         `INSERT INTO health_records
          (pet_id, kind, title, performed_on, next_due_on, cost_cents, notes, created_by)
          VALUES (?, 'vaccination', ?, ?, ?, 25000, 'private owner notes', ?)`,
-        [petId, "Annual, check;\\\\ review", today, addCalendarDays(today, 30), userId]
+        [petId, "Annual, check;\\ review", today, addCalendarDays(today, 30), userId]
     );
 });
 
