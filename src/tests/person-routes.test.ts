@@ -213,9 +213,10 @@ it('exports visible people and neutralizes spreadsheet formulas', async () => {
 });
 
 it('does not cascade-delete a pet owned by another account', async () => {
+    const testAuth = await authHeader('person_delete_owner');
     await authHeader('foreignpetowner');
     const foreign = await db.get<{ id: number }>("SELECT id FROM users WHERE username = 'foreignpetowner'");
-    const created = await request(app).post('/api/persons').set(auth).send({
+    const created = await request(app).post('/api/persons').set(testAuth).send({
         name: 'Shared', surname: 'Owner', age: 40
     });
     expect(created.status).toBe(201);
@@ -225,7 +226,7 @@ it('does not cascade-delete a pet owned by another account', async () => {
          VALUES ('ForeignPet', 'cat', ?, ?) RETURNING id`,
         [created.body.id, foreign!.id]
     );
-    const response = await request(app).delete(`/api/persons/${created.body.id}`).set(auth);
+    const response = await request(app).delete(`/api/persons/${created.body.id}`).set(testAuth);
     expect(response.status).toBe(409);
     expect(await db.get('SELECT id FROM people WHERE id = ?', created.body.id)).toBeTruthy();
     expect(await db.get('SELECT id FROM pets WHERE id = ?', pet!.id)).toBeTruthy();
