@@ -88,13 +88,19 @@ personRouterDb.get('/', async (req: Request, res: Response) => {
 
 personRouterDb.get('/export.csv', async (_req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
-    const rows = await db.all<{ id: number; name: string; surname: string; age: number; pet: string | null }[]>(
-        "SELECT id, name, surname, age, pet FROM people WHERE created_by = ? OR ? = 'admin' ORDER BY id",
+    const rows = await db.all<{
+        id: number; name: string; surname: string; age: number; pet: string | null;
+        contactRole: string; phone: string | null; email: string | null
+    }[]>(
+        `SELECT id, name, surname, age, pet, contact_role AS contactRole, phone, email
+         FROM people WHERE created_by = ? OR ? = 'admin' ORDER BY id`,
         [user.id, user.role]
     );
     const csv = toCsv([
-        ["id", "name", "surname", "age", "pet"],
-        ...rows.map((row) => [row.id, row.name, row.surname, row.age, row.pet])
+        ["id", "name", "surname", "age", "legacyPet", "contactRole", "phone", "email"],
+        ...rows.map((row) => [
+            row.id, row.name, row.surname, row.age, row.pet, row.contactRole, row.phone, row.email
+        ])
     ]);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.attachment("people.csv").send(csv);
