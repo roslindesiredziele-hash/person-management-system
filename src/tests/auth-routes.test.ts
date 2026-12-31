@@ -167,6 +167,24 @@ describe('authentication', () => {
         expect(JSON.parse(remaining!.mfa_recovery_hashes)).toHaveLength(7);
     });
 
+    it('does not allow an MFA login challenge to be reused', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const auth = await authHeader('mfa_replay_user');
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
+        expect(setup.status).toBe(200);
+        const enabled = await request(app).post('/api/auth/mfa/enable')
+            .set(auth).send({ code: currentTotp(setup.body.secret) });
+        expect(enabled.status).toBe(200);
+
+        const login = await request(app).post('/api/auth/login')
+            .send({ username: 'mfa_replay_user', password: 'correct horse battery' });
+        expect(login.status).toBe(202);
+        const payload = { challengeId: login.body.challengeId, code: currentTotp(setup.body.secret) };
+        expect((await request(app).post('/api/auth/mfa/verify').send(payload)).status).toBe(200);
+        expect((await request(app).post('/api/auth/mfa/verify').send(payload)).status).toBe(401);
+    });
+
     it('returns JSON for unknown API routes', async () => {
         const response = await request(app).get('/api/not-a-real-endpoint');
         expect(response.status).toBe(404);
