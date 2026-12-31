@@ -69,7 +69,7 @@ Start the backend from the repository root:
 npm run dev
 ~~~
 
-The API listens on http://localhost:2000 by default.
+The API listens on http://localhost:2001 by default.
 
 In a second terminal, start Angular:
 
@@ -78,7 +78,7 @@ cd frontend
 npm run dev
 ~~~
 
-The frontend development server listens on http://localhost:4200 and proxies /api requests to the backend at http://localhost:2000.
+The frontend development server listens on http://localhost:4200 and proxies /api requests to the backend at http://localhost:2001.
 
 For a production frontend bundle:
 
@@ -237,7 +237,7 @@ Example pet payload:
 }
 ~~~
 
-Person age must be a non-negative safe integer. Pet age is optional and, when provided, must be an integer from 0 to 100. Person name and surname, and pet name, species and owner, are required.
+Person age must be an integer from 0 to 130. Pet age is optional and, when provided, must be an integer from 0 to 100. Person name and surname, and pet name, species and owner, are required. Text fields are trimmed and bounded: person name/surname and pet name/breed (1–100 characters), pet species (1–50), and legacy person pet description (1–100). Search queries are limited to 200 Unicode code points. Control characters, bidi formatting controls and unpaired surrogates are rejected.
 
 ## Database design and migration
 
@@ -272,7 +272,7 @@ npm run build
 npm audit --audit-level=moderate
 ~~~
 
-The original application baseline was verified locally on 26 December 2026. Security-hardening changes are being validated incrementally in the dedicated GitHub pull request; do not treat earlier baseline results as validation of the current branch.
+Pull requests run the backend and frontend test suites, TypeScript/Angular production builds, and dependency audits. Treat CI results for the exact commit under review as the validation record; historical baseline results do not validate later changes.
 
 ## Repository structure
 
@@ -301,7 +301,7 @@ person-management-system/
 
 ## Security model and remaining deployment considerations
 
-This remains an academic/portfolio application and has not undergone an independent security audit. The current hardening branch implements these controls:
+This remains an academic/portfolio application and has not undergone an independent security audit. The current application implements these controls:
 
 - **Record ownership:** people and pets have a separate `created_by` account owner. A pet's `owner_id` remains the relationship to a person and is not overwritten by account ownership. The one-time bootstrap assigns historical unowned rows to the initial administrator. Admin-only transfer endpoints explicitly change account ownership and are audited.
 - **Session security:** the API issues an HttpOnly, SameSite=Strict session cookie and a separate readable CSRF cookie. Angular sends the CSRF value in `X-CSRF-Token` for unsafe requests. The session token is no longer returned to frontend JavaScript or stored in localStorage. Production cookies require HTTPS.
@@ -317,7 +317,7 @@ This remains an academic/portfolio application and has not undergone an independ
 
 ## Dependency maintenance
 
-The deprecated sqlite3/sqlite driver chain was replaced with better-sqlite3. The Angular toolchain and lockfiles were updated, and CI runs clean installs plus npm audit --audit-level=moderate for both applications. The final CI verification on 26 December 2026 reported zero audit findings for both dependency trees.
+The deprecated sqlite3/sqlite driver chain was replaced with better-sqlite3. The Angular toolchain and lockfiles were updated, and CI runs clean installs plus npm audit --audit-level=moderate for both applications. Dependency audit results can change over time; consult the CI run for the commit being reviewed rather than relying on historical audit results.
 
 ## License
 
