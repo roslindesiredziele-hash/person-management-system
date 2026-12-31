@@ -8,6 +8,7 @@ import { writeAuditLog } from "../security/audit.ts";
 
 export const notificationRouter = Router();
 notificationRouter.use(requireAuth);
+const settingsWriteLimiter = rateLimit(5, 15 * 60 * 1000, "notification-settings-write");
 
 export const notificationPublicRouter = Router();
 notificationPublicRouter.use(rateLimit(20, 15 * 60 * 1000, "email-verification"));
