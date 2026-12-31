@@ -476,6 +476,32 @@ await migrateOptionalExpansionSchema();
 
 
 
+
+/** Private pet documents. File bytes live outside the public web root. */
+export async function migratePrivateDocumentsSchema(database: DatabaseConnection = db): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS pet_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                storage_key TEXT NOT NULL UNIQUE,
+                original_name TEXT NOT NULL,
+                media_type TEXT NOT NULL CHECK (media_type IN ('application/pdf', 'image/jpeg', 'image/png')),
+                size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760),
+                uploaded_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_pet_documents_pet ON pet_documents(pet_id, created_at DESC);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+await migratePrivateDocumentsSchema();
+
 /** Household access and structured medication course schema. */
 export async function migrateHouseholdMedicationSchema(database: DatabaseConnection = db): Promise<void> {
     await database.exec("BEGIN IMMEDIATE");
