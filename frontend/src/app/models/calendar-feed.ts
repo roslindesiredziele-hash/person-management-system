@@ -10,5 +10,6 @@ export interface CreatedCalendarFeed {
     id: number;
     expiresAt: string;
     path: string;
+    url: string;
     token: string;
 }
