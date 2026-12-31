@@ -52,7 +52,10 @@ describe('PersonForm', () => {
 
     const request = httpTesting.expectOne('api/persons');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ name: 'Ada', surname: 'Lovelace', age: 27 });
+    expect(request.request.body).toEqual({
+      name: 'Ada', surname: 'Lovelace', age: 27,
+      contactRole: 'owner', phone: null, email: null
+    });
     request.flush({ id: 1, name: 'Ada', surname: 'Lovelace', age: 27 });
     httpTesting.expectOne('api/persons').flush([{ id: 1, name: 'Ada', surname: 'Lovelace', age: 27 }]);
 
