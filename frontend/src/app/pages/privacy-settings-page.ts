@@ -1,3 +1,4 @@
+import { DatePipe } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
@@ -10,7 +11,7 @@ import { NotificationSettingsService } from "../services/notification-settings-s
 @Component({
     selector: "app-privacy-settings-page",
     standalone: true,
-    imports: [FormsModule],
+    imports: [FormsModule, DatePipe],
     templateUrl: "./privacy-settings-page.html",
     styleUrl: "./privacy-settings-page.css",
 })
