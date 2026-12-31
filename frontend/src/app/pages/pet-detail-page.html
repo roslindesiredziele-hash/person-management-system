@@ -49,6 +49,7 @@
 
   <section class="card">
     <h2>Care history</h2>
+    @if (editingRecordId() !== null) { <p>Editing an existing care record.</p> }
     <form (ngSubmit)="addRecord()">
       <div class="grid">
         <label>Record type
@@ -67,7 +68,10 @@
         <label>Cost (minor currency units)<input type="number" name="costCents" min="0" step="1" [(ngModel)]="recordDraft.costCents"></label>
       </div>
       <label>Notes<textarea name="recordNotes" rows="2" maxlength="5000" [(ngModel)]="recordDraft.notes"></textarea></label>
-      <button type="submit" [disabled]="busy()">Add care record</button>
+      <div class="form-actions">
+        <button type="submit" [disabled]="busy()">{{ editingRecordId() === null ? 'Add care record' : 'Save care record' }}</button>
+        @if (editingRecordId() !== null) { <button type="button" (click)="cancelRecordEdit()">Cancel edit</button> }
+      </div>
     </form>
     <ul class="entries">
       @for (record of records(); track record.id) {
@@ -76,7 +80,10 @@
             @if (record.nextDueOn) { <span>Next due: {{ record.nextDueOn }}</span> }
             @if (record.notes) { <p>{{ record.notes }}</p> }
           </div>
-          <button type="button" class="danger" (click)="deleteRecord(record)">Delete</button>
+          <div class="entry-actions">
+            <button type="button" (click)="editRecord(record)">Edit</button>
+            <button type="button" class="danger" (click)="deleteRecord(record)">Delete</button>
+          </div>
         </li>
       } @empty { <li>No care records yet.</li> }
     </ul>
