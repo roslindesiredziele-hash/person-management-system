@@ -41,6 +41,7 @@ describe("private iCalendar feeds", () => {
         expect(created.status).toBe(201);
         expect(created.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
         expect(created.body.path).toBe(`/api/calendar/${created.body.token}.ics`);
+        expect(created.body.url).toContain(created.body.path);
         const row = await db.get<{ token_hash: string }>(
             "SELECT token_hash FROM calendar_feeds WHERE id = ?", created.body.id
         );
