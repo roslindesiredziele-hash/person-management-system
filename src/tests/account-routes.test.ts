@@ -82,11 +82,15 @@ describe("account deletion", () => {
         expect(await db.get("SELECT id FROM health_records WHERE pet_id = ?", petId)).toBeUndefined();
         expect(await db.get("SELECT id FROM weights WHERE pet_id = ?", petId)).toBeUndefined();
         expect(await db.get("SELECT id FROM calendar_feeds WHERE id = ?", calendarFeed.body.id)).toBeUndefined();
-        const audit = await db.get<{ actor_user_id: number | null }>(
-            "SELECT actor_user_id FROM audit_log WHERE action = 'privacy.account_deleted' AND entity_id = ? ORDER BY id DESC LIMIT 1",
-            userId
+        const audit = await db.get<{
+            actor_user_id: number | null; entity_id: number | null;
+            request_ip: string | null; metadata_json: string;
+        }>(
+            "SELECT actor_user_id, entity_id, request_ip, metadata_json FROM audit_log WHERE action = 'privacy.account_deleted' ORDER BY id DESC LIMIT 1"
         );
-        expect(audit?.actor_user_id).toBeNull();
+        expect(audit).toEqual({
+            actor_user_id: null, entity_id: null, request_ip: null, metadata_json: "{}"
+        });
     });
 
     it("prevents deletion of the last administrator account", async () => {
