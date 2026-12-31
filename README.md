@@ -93,7 +93,8 @@ The Angular build is written to frontend/dist/frontend. The backend TypeScript b
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| PORT | 2001 | Express listening port |\n| HOST | 127.0.0.1 outside production; 0.0.0.0 in production | Network interface to bind; set explicitly when deploying behind a container or reverse proxy |
+| PORT | 2001 | Express listening port |
+| HOST | 127.0.0.1 outside production; 0.0.0.0 in production | Network interface to bind; set explicitly when deploying behind a container or reverse proxy |
 | DATABASE_PATH | ./data/app.sqlite3 | SQLite database file path; tests use an in-memory database |
 | JWT_SECRET | Random per-process development secret | Required in production; configured secrets must contain at least 32 bytes |
 | JWT_TTL_SECONDS | 28800 | Token lifetime in seconds; valid range is 1–86400 |
