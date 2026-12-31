@@ -111,6 +111,54 @@ function parseWeight(raw: unknown): { ok: true; value: WeightInput } | { ok: fal
     return { ok: true, value: { measuredOn: body.measuredOn, weightGrams: body.weightGrams } };
 }
 
+type PetProfileInput = {
+    birthDate: string | null;
+    birthDateEstimated: boolean;
+    sex: "female" | "male" | "unknown";
+    neutered: boolean | null;
+    microchipNumber: string | null;
+    colour: string | null;
+    status: "active" | "deceased" | "rehomed";
+    notes: string | null;
+};
+
+function parsePetProfile(raw: unknown): { ok: true; value: PetProfileInput } | { ok: false; error: string } {
+    const body = bodyOf(raw);
+    const birthDate = body.birthDate === undefined || body.birthDate === null || body.birthDate === "" ? null : body.birthDate;
+    const microchipNumber = optionalText(body.microchipNumber, 50);
+    const colour = optionalText(body.colour, 60);
+    const notes = optionalText(body.notes, 5000);
+    const sex = body.sex ?? "unknown";
+    const status = body.status ?? "active";
+    const neutered = body.neutered === undefined || body.neutered === null ? null : body.neutered;
+    const estimated = body.birthDateEstimated ?? false;
+
+    if (birthDate !== null && (!validDate(birthDate) || birthDate > new Date().toISOString().slice(0, 10))) {
+        return { ok: false, error: "birthDate must be a valid date no later than today" };
+    }
+    if (typeof estimated !== "boolean") return { ok: false, error: "wrong birthDateEstimated" };
+    if (sex !== "female" && sex !== "male" && sex !== "unknown") return { ok: false, error: "wrong sex" };
+    if (neutered !== null && typeof neutered !== "boolean") return { ok: false, error: "wrong neutered" };
+    if (microchipNumber === undefined || colour === undefined || notes === undefined) {
+        return { ok: false, error: "wrong profile text field" };
+    }
+    if (status !== "active" && status !== "deceased" && status !== "rehomed") return { ok: false, error: "wrong status" };
+
+    return {
+        ok: true,
+        value: {
+            birthDate,
+            birthDateEstimated: estimated,
+            sex,
+            neutered,
+            microchipNumber,
+            colour,
+            status,
+            notes,
+        },
+    };
+}
+
 async function visiblePet(petId: number, user: SessionUser): Promise<boolean> {
     const row = await db.get<{ id: number }>(
         "SELECT id FROM pets WHERE id = ? AND (created_by = ? OR ? = 'admin')",
@@ -126,6 +174,49 @@ async function visibleProvider(providerId: number, user: SessionUser): Promise<b
     );
     return Boolean(row);
 }
+
+petCareRouter.get("/:petId/profile", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const profile = await db.get(
+        `SELECT id, birth_date AS birthDate, birth_date_estimated AS birthDateEstimated,
+                sex, neutered, microchip_number AS microchipNumber, colour, status, notes
+         FROM pets WHERE id = ?`,
+        petId
+    );
+    res.json(profile);
+});
+
+petCareRouter.put("/:petId/profile", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const parsed = parsePetProfile(req.body);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+    const v = parsed.value;
+    try {
+        const updated = await db.run(
+            `UPDATE pets SET birth_date = ?, birth_date_estimated = ?, sex = ?, neutered = ?,
+             microchip_number = ?, colour = ?, status = ?, notes = ?
+             WHERE id = ? AND (created_by = ? OR ? = 'admin')`,
+            [v.birthDate, v.birthDateEstimated ? 1 : 0, v.sex,
+             v.neutered === null ? null : v.neutered ? 1 : 0, v.microchipNumber,
+             v.colour, v.status, v.notes, petId, user.id, user.role]
+        );
+        if (updated.changes !== 1) { res.status(404).json({ error: "Pet not found" }); return; }
+    } catch (error) {
+        if (error instanceof Error && /idx_pets_account_microchip|UNIQUE constraint failed: pets.created_by, pets.microchip_number/.test(error.message)) {
+            res.status(409).json({ error: "That microchip number is already registered to another pet in this account" });
+            return;
+        }
+        throw error;
+    }
+    await writeAuditLog(user.id, "pet.profile.update", "pet", petId, { status: v.status }, req.ip ?? null);
+    res.json({ id: petId, ...v });
+});
 
 petCareRouter.get("/:petId/records", async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId);
