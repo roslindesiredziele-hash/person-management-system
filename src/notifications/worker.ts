@@ -108,6 +108,9 @@ function allowedWebhookUrl(raw: string): URL {
     if (url.protocol !== "https:" && !localDevelopment) {
         throw new Error("Email webhook URL must use HTTPS");
     }
+    if (url.username || url.password || url.hash) {
+        throw new Error("Email webhook URL cannot contain credentials or a fragment");
+    }
     return url;
 }
 
@@ -170,6 +173,8 @@ export async function processOutboxBatch(now = new Date(), limit = 10): Promise<
                     subject: item.subject,
                     text: item.body,
                 }),
+                redirect: "error",
+                signal: AbortSignal.timeout(10_000),
             });
             if (!response.ok) throw new Error(`Email webhook returned HTTP ${response.status}`);
             await db.run(
