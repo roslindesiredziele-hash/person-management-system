@@ -2,10 +2,10 @@ import { HttpErrorResponse } from "@angular/common/http";
 import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
-import { Pet } from "../../models/pet_model-Front";
-import { HealthRecord, HealthRecordDraft, PetProfile, WeightEntry } from "../../models/pet-care";
-import { PetService } from "../../services/pet-service";
-import { PetCareService } from "../../services/pet-care-service";
+import { Pet } from "../models/pet_model-Front";
+import { HealthRecord, HealthRecordDraft, PetProfile, WeightEntry } from "../models/pet-care";
+import { PetService } from "../services/pet-service";
+import { PetCareService } from "../services/pet-care-service";
 
 @Component({
     selector: "app-pet-detail-page",
