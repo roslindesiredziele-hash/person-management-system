@@ -18,6 +18,9 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Security audit events for authentication and record mutations.
 - Ownership-scoped CSV exports with spreadsheet-formula neutralization.
 - Shared input validation and safe query parsing.
+- Per-pet household access with owner/editor/viewer roles, owner-managed grants and revocation, and read/write authorization across pet and care APIs.
+- Structured medication courses and dose records with validated dates, duplicate-dose conflict handling, and audited create/update/delete operations.
+- Private pet document storage for PDF, PNG and JPEG files, with bounded multipart uploads, MIME/signature checks, opaque storage keys, authenticated downloads and authorized deletion.
 - Filtering, sorting and pagination for people and pets.
 - SQLite foreign-key enforcement and cascading pet deletion when a person is deleted.
 - Transactional migration of the legacy animals table into pets.
@@ -103,6 +106,7 @@ The Angular browser build is written to frontend/dist/frontend/browser. The back
 | PORT | 2001 | Express listening port |
 | HOST | 127.0.0.1 outside production; 0.0.0.0 in production | Network interface to bind; set explicitly when deploying behind a container or reverse proxy |
 | DATABASE_PATH | ./data/app.sqlite3 | SQLite database file path; tests use an in-memory database |
+| PRIVATE_DOCUMENTS_DIR | ./data/private-documents | Private document storage directory; keep it outside every static web root and protect it with filesystem permissions |
 | JWT_SECRET | Random per-process development secret | Required in production; configured secrets must contain at least 32 bytes |
 | JWT_TTL_SECONDS | 28800 | Token lifetime in seconds; valid range is 1–86400 |
 | ALLOW_REGISTRATION | Enabled outside production; disabled by default in production | Set to true to explicitly enable public registration in production |
@@ -155,7 +159,7 @@ The bootstrap is one-time: it refuses to run when an administrator already exist
 
 ## API reference
 
-All routes are prefixed with `/api`. People and pets endpoints require an authenticated session and only expose records owned by the current account, unless the user is an administrator. Browser sessions use an HttpOnly cookie; unsafe cookie-authenticated requests must also send the matching `X-CSRF-Token` header from the readable CSRF cookie. Tokens are not returned to browser JavaScript.
+All routes are prefixed with `/api`. People endpoints are account-scoped. Pet records are visible to their owner, active household editors/viewers, and administrators; editors can modify care data while viewers are read-only. Only the pet owner (or an administrator) can grant/revoke household membership, delete a pet, or transfer ownership. Browser sessions use an HttpOnly cookie; unsafe cookie-authenticated requests must also send the matching `X-CSRF-Token` header from the readable CSRF cookie. Tokens are not returned to browser JavaScript.
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
@@ -175,6 +179,21 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | PUT | /settings/notifications | Authenticated + CSRF | Update email, timezone and reminder days; a new address must be verified |
 | GET | /notifications/verify?token=... | Public, rate-limited | Display an explicit email verification confirmation form |
 | POST | /notifications/verify | Public, rate-limited | Confirm the email verification token |
+| GET | /pets/:id/household | Authenticated household member | Read the pet owner, active household members and the caller's role |
+| POST | /pets/:id/household | Pet owner + CSRF | Grant or restore editor/viewer access by username |
+| DELETE | /pets/:id/household/:memberId | Pet owner + CSRF | Revoke a household member's access |
+| GET | /pets/:id/medication-courses | Authenticated household member | List structured medication courses |
+| POST | /pets/:id/medication-courses | Owner/editor + CSRF | Create a medication course |
+| PUT | /pets/:id/medication-courses/:courseId | Owner/editor + CSRF | Update a medication course |
+| DELETE | /pets/:id/medication-courses/:courseId | Owner/editor + CSRF | Delete a course and its dose records |
+| GET | /pets/:id/medication-courses/:courseId/doses | Authenticated household member | List scheduled and administered doses |
+| POST | /pets/:id/medication-courses/:courseId/doses | Owner/editor + CSRF | Record a scheduled or administered dose |
+| PUT | /pets/:id/medication-courses/:courseId/doses/:doseId | Owner/editor + CSRF | Update a dose record |
+| DELETE | /pets/:id/medication-courses/:courseId/doses/:doseId | Owner/editor + CSRF | Delete a dose record |
+| GET | /pets/:id/documents | Authenticated household member | List private document metadata |
+| POST | /pets/:id/documents | Owner/editor + CSRF | Upload one PDF, PNG or JPEG file (10 MiB maximum) |
+| GET | /pets/:id/documents/:documentId/download | Authenticated household member | Download a private document with attachment and no-store headers |
+| DELETE | /pets/:id/documents/:documentId | Owner/editor + CSRF | Delete a private document |
 | GET | /pets/:id/share-links | Authenticated | List share-link metadata without tokens |
 | POST | /pets/:id/share-links | Authenticated + CSRF + rate-limited | Create a read-only summary link that expires within 30 days |
 | DELETE | /pets/:id/share-links/:linkId | Authenticated + CSRF | Revoke a share link |
@@ -209,7 +228,7 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | GET | /pets/:id | Authenticated | Read an owned pet or any pet as admin |
 | PUT | /pets/:id | Authenticated + CSRF | Update an owned pet or any pet as admin |
 | DELETE | /pets/:id | Authenticated + CSRF | Delete an owned pet or any pet as admin |
-| PATCH | /pets/:id/ownership | Administrator + CSRF | Explicitly transfer a pet record |
+| PATCH | /pets/:id/ownership | Administrator + CSRF | Explicitly transfer a pet record and revoke existing household and share-link access |
 
 ### Enabling multi-factor authentication
 
@@ -364,7 +383,7 @@ unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
 - Feed metadata is included in account export and is removed with account deletion or by the retention worker.
 
 **Deliberate deferrals**
-- Household/editor/viewer membership, medication-dose scheduling and document uploads are not included in this optional phase. They require separate access-control, scheduling and file-storage threat reviews rather than being added as untested convenience features.
+- Household membership, medication courses/dose records and private pet documents are implemented in the API and exposed through the Angular pet shared-care page linked from each pet's detail screen.
 
 ## Tests and builds
 

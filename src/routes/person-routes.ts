@@ -6,6 +6,7 @@ import { db } from "../db.ts";
 import { requireAdmin, requireAuth } from "../auth/middleware.ts";
 import { parsePersonInput, parseSearchText } from "../validation.ts";
 import { writeAuditLog } from "../security/audit.ts";
+import { removeStoredPetDocuments } from "./household-routes.ts";
 import { toCsv } from "../security/export-safety.ts";
 import {
     likePattern, parseId, parseOptionalBoolean, parseOptionalInt, parsePaging, parseSort
@@ -165,11 +166,55 @@ personRouterDb.delete('/:id', async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) { res.status(400).json({ error: 'wrong id' }); return; }
     const user = res.locals.user as SessionUser;
-    const result = await db.run(
-        "DELETE FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
-        [id, user.id, user.role]
-    );
-    if (result.changes === 0) { res.status(404).json({ error: 'Person not found' }); return; }
+    let transactionOpen = false;
+    let documentKeys: string[] = [];
+    try {
+        // Serialize the ownership check and cascading delete so another account
+        // cannot attach a pet between the check and the DELETE.
+        await db.exec("BEGIN IMMEDIATE");
+        transactionOpen = true;
+        const person = await db.get<{ id: number; created_by: number }>(
+            "SELECT id, created_by FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
+            [id, user.id, user.role]
+        );
+        if (!person) {
+            await db.exec("ROLLBACK");
+            transactionOpen = false;
+            res.status(404).json({ error: 'Person not found' });
+            return;
+        }
+        const foreignPets = await db.get<{ count: number }>(
+            "SELECT COUNT(*) AS count FROM pets WHERE owner_id = ? AND created_by <> ?",
+            [id, person.created_by]
+        );
+        if ((foreignPets?.count ?? 0) > 0) {
+            await db.exec("ROLLBACK");
+            transactionOpen = false;
+            res.status(409).json({ error: 'Person cannot be deleted while linked pets belong to another account' });
+            return;
+        }
+        const documents = await db.all<{ storage_key: string }[]>(
+            "SELECT d.storage_key FROM pet_documents d JOIN pets p ON p.id = d.pet_id WHERE p.owner_id = ?",
+            id
+        );
+        documentKeys = documents.map(document => document.storage_key);
+        const result = await db.run(
+            "DELETE FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
+            [id, user.id, user.role]
+        );
+        if (result.changes === 0) {
+            await db.exec("ROLLBACK");
+            transactionOpen = false;
+            res.status(404).json({ error: 'Person not found' });
+            return;
+        }
+        await db.exec("COMMIT");
+        transactionOpen = false;
+    } catch (error) {
+        if (transactionOpen) await db.exec("ROLLBACK");
+        throw error;
+    }
+    await removeStoredPetDocuments(documentKeys).catch(error => console.error("Person document cleanup failed", error));
     await writeAuditLog(user.id, "person.delete", "person", id, {}, req.ip ?? null);
     res.status(200).json({ message: `Person with id ${id} deleted successfully` });
 });

@@ -6,6 +6,7 @@ import { requireAdmin, requireAuth } from "../auth/middleware.ts";
 import { parsePetInput, parseSearchText, parseSpeciesFilter } from "../validation.ts";
 import { writeAuditLog } from "../security/audit.ts";
 import { toCsv } from "../security/export-safety.ts";
+import { removeStoredPetDocuments } from "./household-routes.ts";
 import { likePattern, parseId, parseOptionalInt, parsePaging, parseSort } from "../query.ts";
 
 export const petRouter = Router();
@@ -25,17 +26,29 @@ const SORT_COLUMNS = {
     owner: 'people.surname COLLATE NOCASE',
 };
 
+async function petAccess(id: number, user: SessionUser, write = false): Promise<"owner" | "editor" | "viewer" | null> {
+    const pet = await db.get<{ created_by: number }>("SELECT created_by FROM pets WHERE id = ?", id);
+    if (!pet) return null;
+    if (user.role === "admin" || pet.created_by === user.id) return "owner";
+    const member = await db.get<{ role: "editor" | "viewer" }>(
+        "SELECT role FROM pet_household_members WHERE pet_id = ? AND user_id = ? AND revoked_at IS NULL",
+        [id, user.id]
+    );
+    if (!member || (write && member.role !== "editor")) return null;
+    return member.role;
+}
+
 async function findPet(id: number, user: SessionUser): Promise<PetDb | undefined> {
     return db.get<PetDb>(
-        `${PET_COLUMNS} ${PET_FROM} WHERE pets.id = ? AND (pets.created_by = ? OR ? = 'admin')`,
-        [id, user.id, user.role]
+        `${PET_COLUMNS} ${PET_FROM} WHERE pets.id = ? AND (pets.created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pets.id AND m.user_id = ? AND m.revoked_at IS NULL))`,
+        [id, user.id, user.role, user.id]
     );
 }
 
 petRouter.get('/', async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
-    const where = ["(pets.created_by = ? OR ? = 'admin')"];
-    const params: (string | number)[] = [user.id, user.role];
+    const where = ["(pets.created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pets.id AND m.user_id = ? AND m.revoked_at IS NULL))"];
+    const params: (string | number)[] = [user.id, user.role, user.id];
 
     const search = parseSearchText(req.query.q);
     if (!search.ok) {
@@ -91,9 +104,9 @@ petRouter.get('/species', async (_req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const rows = await db.all<{ species: string }[]>(
         `SELECT DISTINCT LOWER(TRIM(species)) AS species
-         FROM pets WHERE TRIM(species) <> '' AND (created_by = ? OR ? = 'admin')
+         FROM pets WHERE TRIM(species) <> '' AND (created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pets.id AND m.user_id = ? AND m.revoked_at IS NULL))
          ORDER BY species COLLATE NOCASE`,
-        [user.id, user.role]
+        [user.id, user.role, user.id]
     );
     res.json(rows.map((row) => row.species));
 });
@@ -103,8 +116,8 @@ petRouter.get('/export.csv', async (_req: Request, res: Response) => {
     const rows = await db.all<{ id: number; name: string; species: string; breed: string | null; age: number | null; ownerId: number; ownerName: string }[]>(
         `SELECT pets.id, pets.name, pets.species, pets.breed, pets.age, pets.owner_id AS ownerId,
                 people.name || ' ' || people.surname AS ownerName
-         ${PET_FROM} WHERE pets.created_by = ? OR ? = 'admin' ORDER BY pets.id`,
-        [user.id, user.role]
+         ${PET_FROM} WHERE pets.created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pets.id AND m.user_id = ? AND m.revoked_at IS NULL) ORDER BY pets.id`,
+        [user.id, user.role, user.id]
     );
     const csv = toCsv([
         ["id", "name", "species", "breed", "age", "ownerId", "ownerName"],
@@ -149,16 +162,22 @@ petRouter.put('/:id', async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const { name, species, breed, age, ownerId } = parsed.value;
 
+    const access = await petAccess(id, user, true);
+    if (!access) { res.status(404).json({ error: 'Pet not found or write access denied' }); return; }
+    const current = await db.get<{ owner_id: number }>("SELECT owner_id FROM pets WHERE id = ?", id);
+    if (!current) { res.status(404).json({ error: 'Pet not found' }); return; }
+    if (access !== "owner" && current.owner_id !== ownerId) {
+        res.status(403).json({ error: "Only the pet owner can change the linked person" }); return;
+    }
     const owner = await db.get<{ id: number }>(
         "SELECT id FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
         [ownerId, user.id, user.role]
     );
-    if (!owner) { res.status(400).json({ error: 'wrong ownerId' }); return; }
+    if (!owner && access === "owner") { res.status(400).json({ error: 'wrong ownerId' }); return; }
 
     const result = await db.run(
-        `UPDATE pets SET name = ?, species = ?, breed = ?, age = ?, owner_id = ?
-         WHERE id = ? AND (created_by = ? OR ? = 'admin')`,
-        [name, species, breed, age, ownerId, id, user.id, user.role]
+        `UPDATE pets SET name = ?, species = ?, breed = ?, age = ?, owner_id = ? WHERE id = ?`,
+        [name, species, breed, age, ownerId, id]
     );
     if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
     await writeAuditLog(user.id, "pet.update", "pet", id, {}, req.ip ?? null);
@@ -169,11 +188,12 @@ petRouter.delete('/:id', async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) { res.status(400).json({ error: 'wrong id' }); return; }
     const user = res.locals.user as SessionUser;
-    const result = await db.run(
-        "DELETE FROM pets WHERE id = ? AND (created_by = ? OR ? = 'admin')",
-        [id, user.id, user.role]
-    );
+    const access = await petAccess(id, user);
+    if (access !== "owner") { res.status(access ? 403 : 404).json({ error: "Only the pet owner can delete this pet" }); return; }
+    const documentRows = await db.all<{ storage_key: string }[]>("SELECT storage_key FROM pet_documents WHERE pet_id = ?", id);
+    const result = await db.run("DELETE FROM pets WHERE id = ?", id);
     if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
+    await removeStoredPetDocuments(documentRows.map(row => row.storage_key)).catch(error => console.error("Pet document cleanup failed", error));
     await writeAuditLog(user.id, "pet.delete", "pet", id, {}, req.ip ?? null);
     res.status(200).json({ message: `Pet with id ${id} deleted successfully` });
 });
@@ -203,6 +223,10 @@ petRouter.patch('/:id/ownership', requireAdmin, async (req: Request, res: Respon
         // Ownership transfer and share-link revocation commit as one unit.
         await db.run(
             "UPDATE share_links SET revoked_at = ? WHERE pet_id = ? AND revoked_at IS NULL",
+            [new Date().toISOString(), id]
+        );
+        await db.run(
+            "UPDATE pet_household_members SET revoked_at = ? WHERE pet_id = ? AND revoked_at IS NULL",
             [new Date().toISOString(), id]
         );
         await writeAuditLog(user.id, "pet.transfer", "pet", id, { newOwnerId }, req.ip ?? null);

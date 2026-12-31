@@ -475,3 +475,81 @@ await migrateOptionalExpansionSchema();
 
 
 
+
+
+/** Private pet documents. File bytes live outside the public web root. */
+export async function migratePrivateDocumentsSchema(database: DatabaseConnection = db): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS pet_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                storage_key TEXT NOT NULL UNIQUE,
+                original_name TEXT NOT NULL,
+                media_type TEXT NOT NULL CHECK (media_type IN ('application/pdf', 'image/jpeg', 'image/png')),
+                size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760),
+                uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_pet_documents_pet ON pet_documents(pet_id, created_at DESC);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+await migratePrivateDocumentsSchema();
+
+/** Household access and structured medication course schema. */
+export async function migrateHouseholdMedicationSchema(database: DatabaseConnection = db): Promise<void> {
+    await database.exec("BEGIN IMMEDIATE");
+    try {
+        await database.exec(`
+            CREATE TABLE IF NOT EXISTS pet_household_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                role TEXT NOT NULL CHECK (role IN ('editor', 'viewer')),
+                invited_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                revoked_at TEXT,
+                UNIQUE (pet_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_pet_household_active
+                ON pet_household_members(pet_id, revoked_at, user_id);
+            CREATE TABLE IF NOT EXISTS medication_courses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+                medication_name TEXT NOT NULL CHECK (length(trim(medication_name)) BETWEEN 1 AND 120),
+                instructions TEXT,
+                start_on TEXT NOT NULL,
+                end_on TEXT,
+                created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                CHECK (end_on IS NULL OR end_on >= start_on)
+            );
+            CREATE INDEX IF NOT EXISTS idx_medication_courses_pet
+                ON medication_courses(pet_id, start_on DESC);
+            CREATE TABLE IF NOT EXISTS medication_doses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                course_id INTEGER NOT NULL REFERENCES medication_courses(id) ON DELETE CASCADE,
+                scheduled_at TEXT NOT NULL,
+                amount TEXT NOT NULL CHECK (length(trim(amount)) BETWEEN 1 AND 80),
+                administered_at TEXT,
+                notes TEXT,
+                created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE (course_id, scheduled_at)
+            );
+            CREATE INDEX IF NOT EXISTS idx_medication_doses_course
+                ON medication_doses(course_id, scheduled_at);
+        `);
+        await database.exec("COMMIT");
+    } catch (error) {
+        await database.exec("ROLLBACK");
+        throw error;
+    }
+}
+await migrateHouseholdMedicationSchema();

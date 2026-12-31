@@ -6,6 +6,7 @@ import { rateLimit } from "../auth/rate-limit.ts";
 import { verifyPassword } from "../auth/crypto.ts";
 import { writeAuditLog } from "../security/audit.ts";
 import { clearSessionCookies } from "../auth/session.ts";
+import { removeStoredPetDocuments } from "./household-routes.ts";
 
 export const accountRouter = Router();
 accountRouter.use(requireAuth);
@@ -108,6 +109,7 @@ accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async 
         return;
     }
     let transactionOpen = false;
+    let documentKeys: string[] = [];
     try {
         await db.exec("BEGIN IMMEDIATE");
         transactionOpen = true;
@@ -141,6 +143,26 @@ accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async 
         await db.run("DELETE FROM reminders WHERE user_id = ?", user.id);
         await db.run("DELETE FROM email_outbox WHERE user_id = ?", user.id);
         await db.run("DELETE FROM notification_settings WHERE user_id = ?", user.id);
+        const linkedForeignPets = await db.get<{ count: number }>(
+            `SELECT COUNT(*) AS count
+             FROM pets
+             JOIN people ON people.id = pets.owner_id
+             WHERE people.created_by = ? AND pets.created_by <> ?`,
+            [user.id, user.id]
+        );
+        if ((linkedForeignPets?.count ?? 0) > 0) {
+            await db.exec("ROLLBACK");
+            transactionOpen = false;
+            res.status(409).json({
+                error: "Account cannot be deleted while its people records are linked to pets owned by another account"
+            });
+            return;
+        }
+        const documents = await db.all<{ storage_key: string }[]>(
+            "SELECT d.storage_key FROM pet_documents d JOIN pets p ON p.id = d.pet_id WHERE p.created_by = ?",
+            user.id
+        );
+        documentKeys = documents.map(document => document.storage_key);
         await db.run("DELETE FROM pets WHERE created_by = ?", user.id);
         await db.run("DELETE FROM people WHERE created_by = ?", user.id);
         // Remove account-linked identifiers from historical audit events before deleting the user.
@@ -156,6 +178,7 @@ accountRouter.delete("/", rateLimit(5, 60 * 60 * 1000, "account-delete"), async 
         await writeAuditLog(null, "privacy.account_deleted", "user", null, {}, null);
         await db.exec("COMMIT");
         transactionOpen = false;
+        await removeStoredPetDocuments(documentKeys).catch(error => console.error("Account document cleanup failed", error));
         clearSessionCookies(res);
         res.status(204).end();
     } catch (error) {
