@@ -28,7 +28,7 @@
           </div>
           <div>
             <label for="pet-age">Age (optional)</label>
-            <input id="pet-age" name="age" type="number" min="0" max="100" step="1" [(ngModel)]="newPet.age">
+            <input id="pet-age" name="age" type="number" min="0" max="100" step="1" [disabled]="!!newPet.birthDate" [(ngModel)]="newPet.age">
           </div>
           <div>
             <label for="pet-owner">Owner</label>
@@ -38,6 +38,47 @@
                 <option [ngValue]="person.id">{{ person.name }} {{ person.surname }}</option>
               }
             </select>
+          </div>
+          <div>
+            <label for="pet-birth-date">Birth date (optional)</label>
+            <input id="pet-birth-date" name="birthDate" type="date" [max]="today" [(ngModel)]="newPet.birthDate">
+          </div>
+          <div>
+            <label for="pet-sex">Sex</label>
+            <select id="pet-sex" name="sex" [(ngModel)]="newPet.sex">
+              <option value="">Unknown / not recorded</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </div>
+          <div>
+            <label for="pet-neutered">Neutered</label>
+            <select id="pet-neutered" name="neutered" [(ngModel)]="newPet.neutered">
+              <option [ngValue]="null">Not recorded</option>
+              <option [ngValue]="true">Yes</option>
+              <option [ngValue]="false">No</option>
+            </select>
+          </div>
+          <div>
+            <label for="pet-microchip">Microchip number</label>
+            <input id="pet-microchip" name="microchipNumber" maxlength="64" [(ngModel)]="newPet.microchipNumber">
+          </div>
+          <div>
+            <label for="pet-colour">Colour</label>
+            <input id="pet-colour" name="colour" maxlength="100" [(ngModel)]="newPet.colour">
+          </div>
+          <div>
+            <label for="pet-status">Status</label>
+            <select id="pet-status" name="status" [(ngModel)]="newPet.status">
+              <option value="active">Active</option>
+              <option value="deceased">Deceased</option>
+              <option value="rehomed">Rehomed</option>
+            </select>
+          </div>
+          <div class="wide">
+            <label for="pet-notes">Notes</label>
+            <textarea id="pet-notes" name="notes" rows="2" maxlength="2000" [(ngModel)]="newPet.notes"></textarea>
           </div>
         </div>
         <button type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Add pet' }}</button>
@@ -139,6 +180,28 @@
                   }
                 </select>
               </td>
+              <td colspan="2">
+                <label>Birth date <input aria-label="Edit birth date" type="date" [max]="today" [(ngModel)]="editDraft.birthDate"></label>
+                <label>Sex
+                  <select aria-label="Edit sex" [(ngModel)]="editDraft.sex">
+                    <option value="">Not recorded</option><option value="female">Female</option>
+                    <option value="male">Male</option><option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                <label>Neutered
+                  <select aria-label="Edit neutered status" [(ngModel)]="editDraft.neutered">
+                    <option [ngValue]="null">Not recorded</option><option [ngValue]="true">Yes</option><option [ngValue]="false">No</option>
+                  </select>
+                </label>
+                <label>Microchip <input aria-label="Edit microchip number" maxlength="64" [(ngModel)]="editDraft.microchipNumber"></label>
+                <label>Colour <input aria-label="Edit colour" maxlength="100" [(ngModel)]="editDraft.colour"></label>
+                <label>Status
+                  <select aria-label="Edit pet status" [(ngModel)]="editDraft.status">
+                    <option value="active">Active</option><option value="deceased">Deceased</option><option value="rehomed">Rehomed</option>
+                  </select>
+                </label>
+                <label>Notes <textarea aria-label="Edit pet notes" rows="2" maxlength="2000" [(ngModel)]="editDraft.notes"></textarea></label>
+              </td>
               <td class="full">
                 <div class="row-actions">
                   <button type="button" (click)="saveEdit()">Save</button>
@@ -154,7 +217,7 @@
               </td>
               <td data-label="Species"><span class="pill">{{ pet.species }}</span></td>
               <td data-label="Breed">{{ pet.breed || '---' }}</td>
-              <td data-label="Age" class="num">{{ pet.age ?? '---' }}</td>
+              <td data-label="Age" class="num">{{ pet.birthDate || (pet.age !== null && pet.age !== undefined ? pet.age + ' years (legacy)' : '---') }}</td>
               <td data-label="Owner">{{ pet.ownerName }}</td>
               @if (auth.isLoggedIn()) {
                 <td><a [routerLink]="['/pets', pet.id, 'care']">Care history</a></td>
