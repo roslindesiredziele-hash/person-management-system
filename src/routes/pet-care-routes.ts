@@ -1,0 +1,261 @@
+import { Router } from "express";
+import type { Request, Response } from "express";
+import { db } from "../db.ts";
+import { requireAuth } from "../auth/middleware.ts";
+import { writeAuditLog } from "../security/audit.ts";
+import { parseId } from "../query.ts";
+
+export const petCareRouter = Router();
+petCareRouter.use(requireAuth);
+
+type SessionUser = { id: number; role: "user" | "admin" };
+const RECORD_KINDS = ["vaccination", "deworming", "flea_tick", "medication", "vet_visit", "surgery", "test", "other"] as const;
+type RecordKind = typeof RECORD_KINDS[number];
+
+interface HealthRecordInput {
+    kind: RecordKind;
+    title: string;
+    performedOn: string;
+    nextDueOn: string | null;
+    repeatEveryDays: number | null;
+    providerId: number | null;
+    batchOrDose: string | null;
+    costCents: number | null;
+    notes: string | null;
+}
+
+interface WeightInput {
+    measuredOn: string;
+    weightGrams: number;
+}
+
+function bodyOf(value: unknown): Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : {};
+}
+
+function validDate(value: unknown): value is string {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function optionalText(value: unknown, max: number): string | null | undefined {
+    if (value === undefined || value === null || value === "") return null;
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > max || /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/u.test(trimmed)) return undefined;
+    return trimmed;
+}
+
+function parseHealthRecord(raw: unknown): { ok: true; value: HealthRecordInput } | { ok: false; error: string } {
+    const body = bodyOf(raw);
+    const kind = body.kind;
+    const title = optionalText(body.title, 120);
+    const batchOrDose = optionalText(body.batchOrDose, 100);
+    const notes = optionalText(body.notes, 5000);
+    const nextDueOn = body.nextDueOn === undefined || body.nextDueOn === null || body.nextDueOn === ""
+        ? null : body.nextDueOn;
+    const providerId = body.providerId === undefined || body.providerId === null || body.providerId === ""
+        ? null : body.providerId;
+    const repeatEveryDays = body.repeatEveryDays === undefined || body.repeatEveryDays === null || body.repeatEveryDays === ""
+        ? null : body.repeatEveryDays;
+    const costCents = body.costCents === undefined || body.costCents === null || body.costCents === ""
+        ? null : body.costCents;
+
+    if (typeof kind !== "string" || !RECORD_KINDS.includes(kind as RecordKind)) return { ok: false, error: "wrong kind" };
+    if (title === undefined || title === null) return { ok: false, error: "wrong title" };
+    if (!validDate(body.performedOn) || body.performedOn > new Date().toISOString().slice(0, 10)) {
+        return { ok: false, error: "performedOn must be a valid date no later than today" };
+    }
+    if (nextDueOn !== null && (!validDate(nextDueOn) || nextDueOn < body.performedOn)) {
+        return { ok: false, error: "nextDueOn must be a valid date on or after performedOn" };
+    }
+    if (repeatEveryDays !== null && (typeof repeatEveryDays !== "number" || !Number.isSafeInteger(repeatEveryDays) || repeatEveryDays < 1 || repeatEveryDays > 36500)) {
+        return { ok: false, error: "wrong repeatEveryDays" };
+    }
+    if (providerId !== null && (typeof providerId !== "number" || !Number.isSafeInteger(providerId) || providerId <= 0)) {
+        return { ok: false, error: "wrong providerId" };
+    }
+    if (costCents !== null && (typeof costCents !== "number" || !Number.isSafeInteger(costCents) || costCents < 0 || costCents > 1000000000)) {
+        return { ok: false, error: "wrong costCents" };
+    }
+    if (batchOrDose === undefined || notes === undefined) return { ok: false, error: "wrong optional text field" };
+
+    return {
+        ok: true,
+        value: {
+            kind: kind as RecordKind,
+            title,
+            performedOn: body.performedOn,
+            nextDueOn: nextDueOn as string | null,
+            repeatEveryDays: repeatEveryDays as number | null,
+            providerId: providerId as number | null,
+            batchOrDose,
+            costCents: costCents as number | null,
+            notes,
+        },
+    };
+}
+
+function parseWeight(raw: unknown): { ok: true; value: WeightInput } | { ok: false; error: string } {
+    const body = bodyOf(raw);
+    if (!validDate(body.measuredOn) || body.measuredOn > new Date().toISOString().slice(0, 10)) {
+        return { ok: false, error: "measuredOn must be a valid date no later than today" };
+    }
+    if (typeof body.weightGrams !== "number" || !Number.isSafeInteger(body.weightGrams) ||
+        body.weightGrams < 1 || body.weightGrams > 1000000000) {
+        return { ok: false, error: "weightGrams must be a positive integer" };
+    }
+    return { ok: true, value: { measuredOn: body.measuredOn, weightGrams: body.weightGrams } };
+}
+
+async function visiblePet(petId: number, user: SessionUser): Promise<boolean> {
+    const row = await db.get<{ id: number }>(
+        "SELECT id FROM pets WHERE id = ? AND (created_by = ? OR ? = 'admin')",
+        [petId, user.id, user.role]
+    );
+    return Boolean(row);
+}
+
+async function visibleProvider(providerId: number, user: SessionUser): Promise<boolean> {
+    const row = await db.get<{ id: number }>(
+        "SELECT id FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
+        [providerId, user.id, user.role]
+    );
+    return Boolean(row);
+}
+
+petCareRouter.get("/:petId/records", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const records = await db.all(
+        `SELECT id, pet_id AS petId, kind, title, performed_on AS performedOn,
+                next_due_on AS nextDueOn, repeat_every_days AS repeatEveryDays,
+                provider_id AS providerId, batch_or_dose AS batchOrDose,
+                cost_cents AS costCents, notes, created_at AS createdAt
+         FROM health_records WHERE pet_id = ? AND (created_by = ? OR ? = 'admin')
+         ORDER BY performed_on DESC, id DESC`,
+        [petId, user.id, user.role]
+    );
+    res.json(records);
+});
+
+petCareRouter.post("/:petId/records", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const parsed = parseHealthRecord(req.body);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+    if (parsed.value.providerId !== null && !await visibleProvider(parsed.value.providerId, user)) {
+        res.status(400).json({ error: "wrong providerId" });
+        return;
+    }
+    const v = parsed.value;
+    const inserted = await db.get<{ id: number }>(
+        `INSERT INTO health_records
+         (pet_id, kind, title, performed_on, next_due_on, repeat_every_days, provider_id,
+          batch_or_dose, cost_cents, notes, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        [petId, v.kind, v.title, v.performedOn, v.nextDueOn, v.repeatEveryDays,
+         v.providerId, v.batchOrDose, v.costCents, v.notes, user.id]
+    );
+    await writeAuditLog(user.id, "pet.health_record.create", "health_record", inserted!.id, { petId, kind: v.kind }, req.ip ?? null);
+    res.status(201).json({ id: inserted!.id, petId, ...v });
+});
+
+petCareRouter.put("/:petId/records/:recordId", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    const recordId = parseId(req.params.recordId);
+    if (petId === null || recordId === null) { res.status(400).json({ error: "wrong id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const parsed = parseHealthRecord(req.body);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+    if (parsed.value.providerId !== null && !await visibleProvider(parsed.value.providerId, user)) {
+        res.status(400).json({ error: "wrong providerId" });
+        return;
+    }
+    const v = parsed.value;
+    const result = await db.run(
+        `UPDATE health_records SET kind = ?, title = ?, performed_on = ?, next_due_on = ?,
+         repeat_every_days = ?, provider_id = ?, batch_or_dose = ?, cost_cents = ?, notes = ?
+         WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')`,
+        [v.kind, v.title, v.performedOn, v.nextDueOn, v.repeatEveryDays, v.providerId,
+         v.batchOrDose, v.costCents, v.notes, recordId, petId, user.id, user.role]
+    );
+    if (result.changes !== 1) { res.status(404).json({ error: "Health record not found" }); return; }
+    await writeAuditLog(user.id, "pet.health_record.update", "health_record", recordId, { petId, kind: v.kind }, req.ip ?? null);
+    res.json({ id: recordId, petId, ...v });
+});
+
+petCareRouter.delete("/:petId/records/:recordId", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    const recordId = parseId(req.params.recordId);
+    if (petId === null || recordId === null) { res.status(400).json({ error: "wrong id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const result = await db.run(
+        "DELETE FROM health_records WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')",
+        [recordId, petId, user.id, user.role]
+    );
+    if (result.changes !== 1) { res.status(404).json({ error: "Health record not found" }); return; }
+    await writeAuditLog(user.id, "pet.health_record.delete", "health_record", recordId, { petId }, req.ip ?? null);
+    res.status(204).end();
+});
+
+petCareRouter.get("/:petId/weights", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const rows = await db.all(
+        `SELECT id, pet_id AS petId, measured_on AS measuredOn, weight_grams AS weightGrams
+         FROM weights WHERE pet_id = ? AND (created_by = ? OR ? = 'admin')
+         ORDER BY measured_on ASC, id ASC`,
+        [petId, user.id, user.role]
+    );
+    res.json(rows);
+});
+
+petCareRouter.post("/:petId/weights", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const parsed = parseWeight(req.body);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+    try {
+        const inserted = await db.get<{ id: number }>(
+            "INSERT INTO weights (pet_id, measured_on, weight_grams, created_by) VALUES (?, ?, ?, ?) RETURNING id",
+            [petId, parsed.value.measuredOn, parsed.value.weightGrams, user.id]
+        );
+        await writeAuditLog(user.id, "pet.weight.create", "weight", inserted!.id, { petId }, req.ip ?? null);
+        res.status(201).json({ id: inserted!.id, petId, ...parsed.value });
+    } catch (error) {
+        if (error instanceof Error && /UNIQUE constraint failed: weights\.pet_id, weights\.measured_on/.test(error.message)) {
+            res.status(409).json({ error: "A weight entry already exists for this pet and date" });
+            return;
+        }
+        throw error;
+    }
+});
+
+petCareRouter.delete("/:petId/weights/:weightId", async (req: Request, res: Response) => {
+    const petId = parseId(req.params.petId);
+    const weightId = parseId(req.params.weightId);
+    if (petId === null || weightId === null) { res.status(400).json({ error: "wrong id" }); return; }
+    const user = res.locals.user as SessionUser;
+    if (!await visiblePet(petId, user)) { res.status(404).json({ error: "Pet not found" }); return; }
+    const result = await db.run(
+        "DELETE FROM weights WHERE id = ? AND pet_id = ? AND (created_by = ? OR ? = 'admin')",
+        [weightId, petId, user.id, user.role]
+    );
+    if (result.changes !== 1) { res.status(404).json({ error: "Weight entry not found" }); return; }
+    await writeAuditLog(user.id, "pet.weight.delete", "weight", weightId, { petId }, req.ip ?? null);
+    res.status(204).end();
+});
