@@ -11,7 +11,7 @@ import { isBreachedPassword } from "../auth/breached-password.ts";
 import { writeAuditLog } from "../security/audit.ts";
 import { clearSessionCookies, requireSameOrigin, setSessionCookies } from "../auth/session.ts";
 import {
-    createTotpSecret, decryptTotpSecret, encryptTotpSecret,
+    createTotpSecret, decryptTotpSecret, encryptTotpSecret, getTotpCounter,
     generateRecoveryCodes, hashRecoveryCode, verifyTotp
 } from "../auth/mfa.ts";
 
@@ -26,6 +26,7 @@ interface UserRow {
     mfa_enabled: number;
     mfa_secret_enc: string | null;
     mfa_recovery_hashes: string | null;
+    mfa_last_counter?: number | null;
 }
 
 const JWT_SECRET = getJwtSecret();
@@ -157,7 +158,7 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
     }
 
     const user = await db.get<UserRow>(
-        "SELECT id, username, password_hash, role, token_version, mfa_enabled, mfa_secret_enc, mfa_recovery_hashes FROM users WHERE id = ?",
+        "SELECT id, username, password_hash, role, token_version, mfa_enabled, mfa_secret_enc, mfa_recovery_hashes, mfa_last_counter FROM users WHERE id = ?",
         row.user_id
     );
     if (!user || user.mfa_enabled !== 1 || !user.mfa_secret_enc) {
@@ -166,10 +167,14 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
     }
 
     let accepted = false;
+    let matchedTotpCounter: number | null = null;
     const originalRecoveryHashes = user.mfa_recovery_hashes;
     let recoveryHashes = safeJsonArray(originalRecoveryHashes);
     if (/^[0-9]{6}$/.test(code)) {
-        accepted = verifyTotp(decryptTotpSecret(user.mfa_secret_enc), code);
+        matchedTotpCounter = getTotpCounter(decryptTotpSecret(user.mfa_secret_enc), code);
+        accepted = matchedTotpCounter !== null &&
+            (user.mfa_last_counter === null || user.mfa_last_counter === undefined ||
+                matchedTotpCounter > user.mfa_last_counter);
     } else {
         const candidate = hashRecoveryCode(code);
         const index = recoveryHashes.indexOf(candidate);
@@ -195,14 +200,23 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
         return;
     }
     if (/^[a-fA-F0-9]{16}$/.test(code)) {
-        // Compare-and-swap prevents the same recovery code being accepted by
-        // concurrent challenges for the same account.
+        // Compare-and-swap prevents concurrent challenges consuming one recovery code twice.
         const recoveryUpdate = await db.run(
             "UPDATE users SET mfa_recovery_hashes = ? WHERE id = ? AND mfa_recovery_hashes IS ? AND mfa_enabled = 1",
             [JSON.stringify(recoveryHashes), user.id, originalRecoveryHashes]
         );
         if (recoveryUpdate.changes !== 1) {
             res.status(401).json({ error: "Recovery code has already been used or is invalid" });
+            return;
+        }
+    } else {
+        // A TOTP counter can authenticate only once, even across separate challenges.
+        const counterUpdate = await db.run(
+            "UPDATE users SET mfa_last_counter = ? WHERE id = ? AND mfa_enabled = 1 AND (mfa_last_counter IS NULL OR mfa_last_counter < ?)",
+            [matchedTotpCounter, user.id, matchedTotpCounter]
+        );
+        if (counterUpdate.changes !== 1) {
+            res.status(401).json({ error: "Authenticator code has already been used" });
             return;
         }
     }
@@ -219,7 +233,7 @@ authRouter.post('/mfa/setup', requireAuth, async (req: Request, res: Response) =
         return;
     }
     const secret = createTotpSecret();
-    await db.run("UPDATE users SET mfa_secret_enc = ? WHERE id = ?", [encryptTotpSecret(secret), user.id]);
+    await db.run("UPDATE users SET mfa_secret_enc = ?, mfa_last_counter = NULL WHERE id = ?", [encryptTotpSecret(secret), user.id]);
     await writeAuditLog(user.id, "auth.mfa_setup_started", "user", user.id, {}, req.ip ?? null);
     const label = encodeURIComponent(`Person Management System:${user.username}`);
     res.json({
@@ -238,16 +252,18 @@ authRouter.post('/mfa/enable', requireAuth, async (req: Request, res: Response) 
     const row = await db.get<{ mfa_secret_enc: string | null; mfa_enabled: number }>(
         "SELECT mfa_secret_enc, mfa_enabled FROM users WHERE id = ?", user.id
     );
-    if (!row?.mfa_secret_enc || row.mfa_enabled === 1 ||
-        !verifyTotp(decryptTotpSecret(row.mfa_secret_enc), code)) {
+    const matchedCounter = row?.mfa_secret_enc
+        ? getTotpCounter(decryptTotpSecret(row.mfa_secret_enc), code)
+        : null;
+    if (!row?.mfa_secret_enc || row.mfa_enabled === 1 || matchedCounter === null) {
         res.status(400).json({ error: "Authenticator code is invalid" });
         return;
     }
     const recoveryCodes = generateRecoveryCodes();
     const hashes = recoveryCodes.map(hashRecoveryCode);
     await db.run(
-        "UPDATE users SET mfa_enabled = 1, mfa_recovery_hashes = ?, token_version = token_version + 1 WHERE id = ?",
-        [JSON.stringify(hashes), user.id]
+        "UPDATE users SET mfa_enabled = 1, mfa_recovery_hashes = ?, mfa_last_counter = ?, token_version = token_version + 1 WHERE id = ?",
+        [JSON.stringify(hashes), matchedCounter, user.id]
     );
     await writeAuditLog(user.id, "auth.mfa_enabled", "user", user.id, {}, req.ip ?? null);
     clearSessionCookies(res);
@@ -257,18 +273,25 @@ authRouter.post('/mfa/enable', requireAuth, async (req: Request, res: Response) 
 authRouter.post('/mfa/disable', requireAuth, async (req: Request, res: Response) => {
     const user = res.locals.user as { id: number; username: string };
     const code = req.body?.code;
-    const row = await db.get<{ mfa_secret_enc: string | null; mfa_enabled: number }>(
-        "SELECT mfa_secret_enc, mfa_enabled FROM users WHERE id = ?", user.id
+    const row = await db.get<{ mfa_secret_enc: string | null; mfa_enabled: number; mfa_last_counter: number | null }>(
+        "SELECT mfa_secret_enc, mfa_enabled, mfa_last_counter FROM users WHERE id = ?", user.id
     );
-    if (typeof code !== "string" || !/^[0-9]{6}$/.test(code) || !row?.mfa_enabled ||
-        !row.mfa_secret_enc || !verifyTotp(decryptTotpSecret(row.mfa_secret_enc), code)) {
-        res.status(400).json({ error: "Authenticator code is invalid" });
+    const matchedCounter = typeof code === "string" && row?.mfa_secret_enc
+        ? getTotpCounter(decryptTotpSecret(row.mfa_secret_enc), code)
+        : null;
+    if (!row?.mfa_enabled || !row.mfa_secret_enc || matchedCounter === null ||
+        (row.mfa_last_counter !== null && matchedCounter <= row.mfa_last_counter)) {
+        res.status(400).json({ error: "Authenticator code is invalid or already used" });
         return;
     }
-    await db.run(
-        "UPDATE users SET mfa_enabled = 0, mfa_secret_enc = NULL, mfa_recovery_hashes = NULL, token_version = token_version + 1 WHERE id = ?",
-        user.id
+    const disabled = await db.run(
+        "UPDATE users SET mfa_enabled = 0, mfa_secret_enc = NULL, mfa_recovery_hashes = NULL, mfa_last_counter = NULL, token_version = token_version + 1 WHERE id = ? AND mfa_enabled = 1 AND (mfa_last_counter IS NULL OR mfa_last_counter < ?)",
+        [user.id, matchedCounter]
     );
+    if (disabled.changes !== 1) {
+        res.status(400).json({ error: "Authenticator code is invalid or already used" });
+        return;
+    }
     await writeAuditLog(user.id, "auth.mfa_disabled", "user", user.id, {}, req.ip ?? null);
     clearSessionCookies(res);
     res.status(204).end();
