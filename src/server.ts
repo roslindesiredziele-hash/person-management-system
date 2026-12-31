@@ -19,6 +19,7 @@ const host = process.env.HOST ?? (process.env.NODE_ENV === "production" ? "0.0.0
 app.disable('x-powered-by');
 app.use(securityHeaders);
 app.use(express.json({ limit: "16kb" }));
+app.use(express.urlencoded({ extended: false, limit: "1kb" }));
 
 morgan.token("path", (req) => {
     const path = (req.url ?? "").split("?", 1)[0] || "/";
