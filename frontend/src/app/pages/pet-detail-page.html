@@ -78,6 +78,7 @@
         <li>
           <div><strong>{{ record.title }}</strong><span>{{ record.kind }} · {{ record.performedOn }}</span>
             @if (record.nextDueOn) { <span>Next due: {{ record.nextDueOn }}</span> }
+            @if (record.completedAt) { <span>Completed: {{ record.completedAt | date:'mediumDate' }}</span> }
             @if (record.notes) { <p>{{ record.notes }}</p> }
           </div>
           <div class="entry-actions">
