@@ -138,6 +138,7 @@ calendarRouter.delete("/:id", async (req: Request, res: Response) => {
     res.status(204).end();
 });
 
+// A feed URL is a bearer capability; the token is never echoed in logs or response metadata.
 publicCalendarRouter.get("/:token.ics", async (req: Request, res: Response) => {
     const token = req.params.token;
     if (typeof token !== "string" || !/^[A-Za-z0-9_-]{40,50}$/.test(token)) {
