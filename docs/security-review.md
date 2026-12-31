@@ -44,7 +44,7 @@ Login challenges expire after five minutes. On an MFA-enabled password login, th
 
 ## Audit-log retention
 
-Audit events include actor, action, entity identifiers, timestamp and request IP address. They deliberately exclude passwords, session tokens and MFA secrets.
+Audit events include actor, action, entity identifiers, timestamp and request IP address. They deliberately exclude passwords, session tokens and MFA secrets. Audit writes are not transactionally coupled to every domain mutation, so this log is an operational security trail rather than a tamper-proof or fully atomic ledger.
 
 **Project retention policy: 365 days.** The current application does not automatically delete audit rows. A deployment operator must implement and schedule retention cleanup after considering applicable legal, security and backup requirements. Before purging, test the operation against a database copy and verify that backups follow a documented expiry policy. Do not silently truncate the audit log as part of ordinary startup.
 
