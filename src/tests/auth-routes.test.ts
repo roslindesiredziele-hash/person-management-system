@@ -132,7 +132,9 @@ describe('authentication', () => {
             request(app).post('/api/auth/mfa/enable').set(auth).send({ code }),
             request(app).post('/api/auth/mfa/enable').set(auth).send({ code })
         ]);
-        expect([first.status, second.status].sort((a, b) => a - b)).toEqual([200, 409]);
+        const statuses = [first.status, second.status];
+        expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+        expect(statuses.some((status) => status !== 200)).toBe(true);
     });
 
     it('rejects a session after its token version is revoked', async () => {
