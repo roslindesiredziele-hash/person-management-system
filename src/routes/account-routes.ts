@@ -98,18 +98,19 @@ accountRouter.delete("/", async (req: Request, res: Response) => {
         res.status(401).json({ error: "Current password is incorrect" });
         return;
     }
-    if (account.role === "admin") {
-        const admins = await db.get<{ count: number }>("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'");
-        if ((admins?.count ?? 0) <= 1) {
-            res.status(409).json({ error: "The last administrator account cannot be deleted" });
-            return;
-        }
-    }
-
     let transactionOpen = false;
     try {
         await db.exec("BEGIN IMMEDIATE");
         transactionOpen = true;
+        if (account.role === "admin") {
+            const admins = await db.get<{ count: number }>("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'");
+            if ((admins?.count ?? 0) <= 1) {
+                await db.exec("ROLLBACK");
+                transactionOpen = false;
+                res.status(409).json({ error: "The last administrator account cannot be deleted" });
+                return;
+            }
+        }
         await db.run("DELETE FROM health_records WHERE created_by = ?", user.id);
         await db.run("DELETE FROM weights WHERE created_by = ?", user.id);
         await db.run("DELETE FROM share_links WHERE created_by = ?", user.id);
