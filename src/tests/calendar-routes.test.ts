@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import request from "supertest";
-import { beforeAll, beforeEach, describe, it, expect } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, it, expect, vi } from "vitest";
 import app from "../server.ts";
 import { db } from "../db.ts";
 import { authHeader } from "./helpers.ts";
@@ -15,6 +15,8 @@ beforeAll(async () => {
     const user = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", "calendar_feed_user");
     userId = user!.id;
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 beforeEach(async () => {
     await db.run("DELETE FROM calendar_feeds WHERE user_id = ?", userId);
@@ -84,6 +86,17 @@ describe("private iCalendar feeds", () => {
             "SELECT last_used_at FROM calendar_feeds WHERE id = ?", created.body.id
         );
         expect(feed?.last_used_at).toBeTruthy();
+    });
+
+    it("rejects insecure public origins in production before inserting a feed", async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("APP_PUBLIC_URL", "http://app.example.test");
+        const response = await request(app).post("/api/calendar/feeds").set(auth).send({});
+        expect(response.status).toBe(500);
+        const count = await db.get<{ count: number }>(
+            "SELECT COUNT(*) AS count FROM calendar_feeds WHERE user_id = ?", userId
+        );
+        expect(count?.count).toBe(0);
     });
 
     it("lists metadata without tokens, revokes feeds and enforces expiry bounds", async () => {
