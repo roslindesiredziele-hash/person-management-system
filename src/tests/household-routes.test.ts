@@ -60,6 +60,22 @@ describe("household access", () => {
         expect((await request(app).get(`/api/pets/${petId}`).set(viewerAuth)).status).toBe(404);
         expect((await request(app).get(`/api/pets/${petId}/household`).set(adminAuth)).body.currentRole).toBe("owner");
     });
+    it("includes shared care in the dashboard and restricts completion to editors", async () => {
+        const owner = await db.get<{ created_by: number }>("SELECT created_by FROM pets WHERE id = ?", petId);
+        const record = await db.get<{ id: number }>(
+            "INSERT INTO health_records (pet_id, kind, title, performed_on, next_due_on, repeat_every_days, created_by) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            [petId, "vaccination", "Household due item", "2026-12-01", "2027-01-05", 30, owner!.created_by]
+        );
+        await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
+            .send({ username: "household_viewer", role: "viewer" });
+        const dashboard = await request(app).get("/api/dashboard?days=30").set(viewerAuth);
+        expect(dashboard.status).toBe(200);
+        expect([...dashboard.body.overdue, ...dashboard.body.dueSoon].some((item: { id: number }) => item.id === record!.id)).toBe(true);
+        expect((await request(app).post(`/api/dashboard/records/${record!.id}/complete`).set(viewerAuth)).status).toBe(404);
+        await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
+            .send({ username: "household_viewer", role: "editor" });
+        expect((await request(app).post(`/api/dashboard/records/${record!.id}/complete`).set(viewerAuth)).status).toBe(200);
+    });
     it("allows only the owner to manage membership", async () => {
         await request(app).post(`/api/pets/${petId}/household`).set(ownerAuth)
             .send({ username: "household_editor", role: "editor" });

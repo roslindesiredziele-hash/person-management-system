@@ -43,9 +43,9 @@ dashboardRouter.get("/", async (req: Request, res: Response) => {
          WHERE record.next_due_on IS NOT NULL
            AND record.completed_at IS NULL
            AND record.next_due_on <= ?
-           AND (pet.created_by = ? OR ? = 'admin')
+           AND (pet.created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pet.id AND m.user_id = ? AND m.revoked_at IS NULL))
          ORDER BY record.next_due_on ASC, pet.name COLLATE NOCASE ASC, record.id ASC`,
-        [window.throughDate, user.id, user.role]
+        [window.throughDate, user.id, user.role, user.id]
     );
     const overdue = due.filter((item) => item.dueOn < window.today);
     const dueSoon = due.filter((item) => item.dueOn >= window.today);
@@ -89,8 +89,8 @@ dashboardRouter.post("/records/:recordId/complete", async (req: Request, res: Re
                     record.completed_at AS completedAt, record.next_record_id AS nextRecordId
              FROM health_records AS record
              JOIN pets AS pet ON pet.id = record.pet_id
-             WHERE record.id = ? AND (pet.created_by = ? OR ? = 'admin')`,
-            [recordId, user.id, user.role]
+             WHERE record.id = ? AND (pet.created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pet.id AND m.user_id = ? AND m.role = 'editor' AND m.revoked_at IS NULL))`,
+            [recordId, user.id, user.role, user.id]
         );
 
         if (!record) {
