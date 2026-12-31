@@ -43,7 +43,7 @@ shareRouter.get("/:petId/share-links", async (req: Request, res: Response) => {
     res.json(links);
 });
 
-shareRouter.post("/:petId/share-links", async (req: Request, res: Response) => {
+shareRouter.post("/:petId/share-links", createShareLimiter, async (req: Request, res: Response) => {
     const petId = parseId(req.params.petId);
     if (petId === null) { res.status(400).json({ error: "wrong pet id" }); return; }
     const user = res.locals.user as SessionUser;
