@@ -221,7 +221,7 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
             return;
         }
     }
-    await writeAuditLog(user.id, "auth.mfa_login", "user", user.id, { recoveryCodeUsed: /^[a-fA-F0-9]{16}$/.test(code) }, req.ip ?? null);
+    await writeAuditLog(user.id, "auth.mfa_login", "user", user.id, { recoveryCodeUsed: /^(?:[a-fA-F0-9]{16}|[a-fA-F0-9]{32})$/.test(code) }, req.ip ?? null);
     setSessionCookies(res, issueToken(user), TOKEN_TTL_SECONDS);
     res.json({ user: { id: user.id, username: user.username, role: user.role, mfaEnabled: true } });
 });
