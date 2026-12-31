@@ -9,6 +9,7 @@ import { parseId } from "../query.ts";
 
 export const shareRouter = Router();
 shareRouter.use(requireAuth);
+const createShareLimiter = rateLimit(10, 60 * 60 * 1000, "share-create");
 
 export const publicShareRouter = Router();
 publicShareRouter.use(rateLimit(60, 15 * 60 * 1000, "public-share"));
