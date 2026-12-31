@@ -41,13 +41,12 @@ function hasWellFormedUnicode(value: string): boolean {
 
 /** Validates trimmed text using Unicode code points for length. */
 function isValidText(value: unknown, maxLength: number): value is string {
-    if (typeof value !== "string") return false;
+    if (typeof value !== "string" ||
+        containsDisallowedCharacters(value) ||
+        !hasWellFormedUnicode(value)) return false;
     const trimmed = value.trim();
     const length = Array.from(trimmed).length;
-    return length > 0 &&
-        length <= maxLength &&
-        !containsDisallowedCharacters(trimmed) &&
-        hasWellFormedUnicode(trimmed);
+    return length > 0 && length <= maxLength;
 }
 
 export interface PersonInput {
@@ -116,6 +115,9 @@ export function parsePetInput(raw: unknown): Parsed<PetInput> {
 export function parseSearchText(raw: unknown): Parsed<string> {
     if (raw === undefined) return { ok: true, value: "" };
     if (typeof raw !== "string") return { ok: false, error: "wrong search query" };
+    if (containsDisallowedCharacters(raw) || !hasWellFormedUnicode(raw)) {
+        return { ok: false, error: "wrong search query" };
+    }
     const trimmed = raw.trim();
     if (trimmed === "") return { ok: true, value: "" };
     if (!isValidText(trimmed, SEARCH_MAX_LENGTH)) {
