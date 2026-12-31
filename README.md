@@ -179,7 +179,7 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 
 1. Configure `MFA_ENCRYPTION_KEY` with a 32-byte hexadecimal secret before starting the backend.
 2. While signed in, call `POST /api/auth/mfa/setup` with the CSRF header. The response contains a TOTP secret and an `otpauth://` URI that can be entered into an authenticator app.
-3. Confirm the authenticator code with `POST /api/auth/mfa/enable`. The response contains eight recovery codes; store them securely because they are shown only once.
+3. Confirm the authenticator code with `POST /api/auth/mfa/enable`. The response contains eight one-time recovery codes (new codes contain 128 bits of randomness); store them securely because they are shown only once.
 4. Future password logins return HTTP 202 with an `mfaRequired` flag and short-lived `challengeId`. Complete sign-in with `POST /api/auth/mfa/verify` and either a current six-digit TOTP code or an unused recovery code.
 5. Disable MFA with `POST /api/auth/mfa/disable` after supplying a current TOTP code.
 
