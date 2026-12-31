@@ -111,7 +111,7 @@ export function parsePetInput(raw: unknown): Parsed<PetInput> {
     };
 }
 
-/** Missing or whitespace-only search queries become an empty string. */
+/** Missing or ordinary whitespace-only search queries become an empty string; control characters are rejected. */
 export function parseSearchText(raw: unknown): Parsed<string> {
     if (raw === undefined) return { ok: true, value: "" };
     if (typeof raw !== "string") return { ok: false, error: "wrong search query" };
@@ -124,6 +124,15 @@ export function parseSearchText(raw: unknown): Parsed<string> {
         return { ok: false, error: "wrong search query" };
     }
     return { ok: true, value: trimmed };
+}
+
+export function parseSpeciesFilter(raw: unknown): Parsed<string> {
+    const parsed = parseSearchText(raw);
+    if (!parsed.ok) return parsed;
+    if (Array.from(parsed.value).length > PET_SPECIES_MAX) {
+        return { ok: false, error: "wrong species" };
+    }
+    return parsed;
 }
 
 export interface Credentials {
