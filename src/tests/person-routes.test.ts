@@ -28,6 +28,37 @@ describe('GET /api/persons', () => {
         expect(res.headers['x-total-count']).toBe('0');
     });
 
+    it('creates and updates owner/contact details', async () => {
+        const created = await request(app).post('/api/persons').set(auth).send({
+            name: 'Dr', surname: 'Who', age: 40, contactRole: 'vet',
+            phone: '+48 123 456 789', email: 'vet@example.org'
+        });
+        expect(created.status).toBe(201);
+        expect(created.body).toMatchObject({
+            contactRole: 'vet', phone: '+48 123 456 789', email: 'vet@example.org'
+        });
+        const updated = await request(app).put(`/api/persons/${created.body.id}`).set(auth).send({
+            name: 'Dr', surname: 'Who', age: 41, contactRole: 'emergency',
+            phone: null, email: 'emergency@example.org'
+        });
+        expect(updated.status).toBe(200);
+        expect(updated.body).toMatchObject({
+            contactRole: 'emergency', phone: null, email: 'emergency@example.org'
+        });
+    });
+
+    it('rejects invalid contact role, phone and email values', async () => {
+        expect((await request(app).post('/api/persons').set(auth).send({
+            name: 'A', surname: 'B', age: 20, contactRole: 'admin'
+        })).status).toBe(400);
+        expect((await request(app).post('/api/persons').set(auth).send({
+            name: 'A', surname: 'B', age: 20, phone: 'tel:123'
+        })).status).toBe(400);
+        expect((await request(app).post('/api/persons').set(auth).send({
+            name: 'A', surname: 'B', age: 20, email: 'invalid'
+        })).status).toBe(400);
+    });
+
     it('filters by text, age range and pet', async () => {
         await addPerson({ name: 'Ada', surname: 'Lovelace', age: 36, pet: 'cat' });
         await addPerson({ name: 'Grace', surname: 'Hopper', age: 85 });
