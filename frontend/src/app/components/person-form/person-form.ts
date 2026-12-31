@@ -16,7 +16,10 @@ export class PersonForm {
   protected readonly persForm = this.formBuilder.group({
     name: ['', [Validators.required, Validators.pattern(/\S/)]],
     surname: ['', [Validators.required, Validators.pattern(/\S/)]],
-    age: [0, [Validators.required, Validators.min(0), Validators.max(Number.MAX_SAFE_INTEGER), Validators.pattern(/^\d+$/)]],
+    age: [0, [Validators.required, Validators.min(0), Validators.max(130), Validators.pattern(/^\d+$/)]],
+    contactRole: ['owner' as 'owner' | 'vet' | 'sitter' | 'emergency'],
+    phone: [''],
+    email: ['', [Validators.email, Validators.maxLength(254)]],
   });
 
   protected submitting = false;
