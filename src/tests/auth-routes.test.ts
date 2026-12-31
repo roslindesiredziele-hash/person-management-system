@@ -27,9 +27,9 @@ function base32Decode(secret: string): Buffer {
     return Buffer.from(output);
 }
 
-function currentTotp(secret: string): string {
+function currentTotp(secret: string, offset = 0): string {
     const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + offset));
     const digest = createHmac('sha1', base32Decode(secret)).update(counter).digest();
     const offset = digest[digest.length - 1] & 15;
     const binary = ((digest[offset] & 127) << 24) | ((digest[offset + 1] & 255) << 16) |
@@ -115,7 +115,7 @@ describe('authentication', () => {
         expect(getSetCookies(login)).toHaveLength(0);
 
         const verified = await request(app).post('/api/auth/mfa/verify')
-            .send({ challengeId: login.body.challengeId, code: currentTotp(secret) });
+            .send({ challengeId: login.body.challengeId, code: currentTotp(secret, 1) });
         expect(verified.status).toBe(200);
         expect(verified.body.user.username).toBe('mfa_user');
         expect(getSetCookies(verified).some((value) => value.startsWith('pms_session='))).toBe(true);
@@ -167,6 +167,31 @@ describe('authentication', () => {
         expect(JSON.parse(remaining!.mfa_recovery_hashes)).toHaveLength(7);
     });
 
+    it('rejects reuse of one TOTP counter across separate MFA challenges', async () => {
+        vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
+        const { authHeader } = await import('./helpers.ts');
+        const auth = await authHeader('mfa_totp_race');
+        const setup = await request(app).post('/api/auth/mfa/setup').set(auth);
+        expect(setup.status).toBe(200);
+        const secret = setup.body.secret as string;
+        const enabled = await request(app).post('/api/auth/mfa/enable')
+            .set(auth).send({ code: currentTotp(secret) });
+        expect(enabled.status).toBe(200);
+
+        const [loginA, loginB] = await Promise.all([
+            request(app).post('/api/auth/login').send({ username: 'mfa_totp_race', password: 'correct horse battery' }),
+            request(app).post('/api/auth/login').send({ username: 'mfa_totp_race', password: 'correct horse battery' })
+        ]);
+        expect(loginA.status).toBe(202);
+        expect(loginB.status).toBe(202);
+        const code = currentTotp(secret, 1);
+        const [verifyA, verifyB] = await Promise.all([
+            request(app).post('/api/auth/mfa/verify').send({ challengeId: loginA.body.challengeId, code }),
+            request(app).post('/api/auth/mfa/verify').send({ challengeId: loginB.body.challengeId, code })
+        ]);
+        expect([verifyA.status, verifyB.status].sort((a, b) => a - b)).toEqual([200, 401]);
+    });
+
     it('does not allow an MFA login challenge to be reused', async () => {
         vi.stubEnv('MFA_ENCRYPTION_KEY', 'a'.repeat(64));
         const { authHeader } = await import('./helpers.ts');
@@ -180,7 +205,7 @@ describe('authentication', () => {
         const login = await request(app).post('/api/auth/login')
             .send({ username: 'mfa_replay_user', password: 'correct horse battery' });
         expect(login.status).toBe(202);
-        const payload = { challengeId: login.body.challengeId, code: currentTotp(setup.body.secret) };
+        const payload = { challengeId: login.body.challengeId, code: currentTotp(setup.body.secret, 1) };
         expect((await request(app).post('/api/auth/mfa/verify').send(payload)).status).toBe(200);
         expect((await request(app).post('/api/auth/mfa/verify').send(payload)).status).toBe(401);
     });
