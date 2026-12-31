@@ -16,7 +16,10 @@ type SessionUser = { id: number; role: "user" | "admin" };
 const PET_FROM = "FROM pets JOIN people ON people.id = pets.owner_id";
 const PET_COLUMNS = `
     SELECT pets.id AS id, pets.name AS name, pets.species AS species, pets.breed AS breed, pets.age AS age,
-           pets.owner_id AS ownerId, people.name || ' ' || people.surname AS ownerName`;
+           pets.owner_id AS ownerId, people.name || ' ' || people.surname AS ownerName,
+           pets.birth_date AS birthDate, pets.birth_date_estimated AS birthDateEstimated,
+           pets.sex AS sex, pets.neutered AS neutered, pets.microchip_number AS microchipNumber,
+           pets.colour AS colour, pets.status AS status, pets.notes AS notes`;
 const SORT_COLUMNS = {
     id: 'pets.id',
     name: 'pets.name COLLATE NOCASE',
@@ -126,7 +129,14 @@ petRouter.post('/', async (req: Request, res: Response) => {
     const parsed = parsePetInput(req.body);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     const user = res.locals.user as SessionUser;
-    const { name, species, breed, age, ownerId } = parsed.value;
+    const { name, species, breed, age, ownerId, birthDate, birthDateEstimated, sex, neutered, microchipNumber, colour, status, notes } = parsed.value;
+    if (microchipNumber !== null) {
+        const duplicate = await db.get<{ id: number }>(
+            "SELECT id FROM pets WHERE created_by = ? AND microchip_number = ?",
+            [user.id, microchipNumber]
+        );
+        if (duplicate) { res.status(409).json({ error: "microchip number already exists in this account" }); return; }
+    }
     const owner = await db.get<{ id: number }>(
         "SELECT id FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
         [ownerId, user.id, user.role]
@@ -134,8 +144,12 @@ petRouter.post('/', async (req: Request, res: Response) => {
     if (!owner) { res.status(400).json({ error: 'wrong ownerId' }); return; }
 
     const created = await db.get<{ id: number }>(
-        'INSERT INTO pets (name, species, breed, age, owner_id, created_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
-        [name, species, breed, age, ownerId, user.id]
+        `INSERT INTO pets (
+            name, species, breed, age, owner_id, created_by, birth_date, birth_date_estimated,
+            sex, neutered, microchip_number, colour, status, notes
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        [name, species, breed, age, ownerId, user.id, birthDate, birthDateEstimated ? 1 : 0,
+         sex, neutered === null ? null : neutered ? 1 : 0, microchipNumber, colour, status, notes]
     );
     await writeAuditLog(user.id, "pet.create", "pet", created!.id, {}, req.ip ?? null);
     res.status(201).json(await findPet(created!.id, user));
@@ -147,7 +161,14 @@ petRouter.put('/:id', async (req: Request, res: Response) => {
     const parsed = parsePetInput(req.body);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     const user = res.locals.user as SessionUser;
-    const { name, species, breed, age, ownerId } = parsed.value;
+    const { name, species, breed, age, ownerId, birthDate, birthDateEstimated, sex, neutered, microchipNumber, colour, status, notes } = parsed.value;
+    if (microchipNumber !== null) {
+        const duplicate = await db.get<{ id: number }>(
+            "SELECT id FROM pets WHERE created_by = ? AND microchip_number = ? AND id <> ?",
+            [user.id, microchipNumber, id]
+        );
+        if (duplicate) { res.status(409).json({ error: "microchip number already exists in this account" }); return; }
+    }
 
     const owner = await db.get<{ id: number }>(
         "SELECT id FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
@@ -156,9 +177,13 @@ petRouter.put('/:id', async (req: Request, res: Response) => {
     if (!owner) { res.status(400).json({ error: 'wrong ownerId' }); return; }
 
     const result = await db.run(
-        `UPDATE pets SET name = ?, species = ?, breed = ?, age = ?, owner_id = ?
+        `UPDATE pets SET name = ?, species = ?, breed = ?, age = ?, owner_id = ?,
+            birth_date = ?, birth_date_estimated = ?, sex = ?, neutered = ?, microchip_number = ?,
+            colour = ?, status = ?, notes = ?
          WHERE id = ? AND (created_by = ? OR ? = 'admin')`,
-        [name, species, breed, age, ownerId, id, user.id, user.role]
+        [name, species, breed, age, ownerId, birthDate, birthDateEstimated ? 1 : 0, sex,
+         neutered === null ? null : neutered ? 1 : 0, microchipNumber, colour, status, notes,
+         id, user.id, user.role]
     );
     if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
     await writeAuditLog(user.id, "pet.update", "pet", id, {}, req.ip ?? null);
