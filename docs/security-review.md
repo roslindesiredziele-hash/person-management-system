@@ -1,0 +1,68 @@
+# Security review and operational policy
+
+## Scope
+
+This document records the application's security controls, automated checks and known limitations. It is not a penetration-test report or an independent security audit. A passing test suite does not prove that the application is free of vulnerabilities.
+
+## Assets and trust boundaries
+
+The main assets are account credentials, session cookies, TOTP encryption material, one-time recovery codes, account-owned person/pet records, audit events and the SQLite database file.
+
+The browser is treated as untrusted. API authorization is enforced by the backend, not by hiding frontend controls. A pet's `owner_id` is a person relationship; `created_by` is the account-level access-control owner.
+
+## Implemented protections
+
+- Passwords are stored using Node.js scrypt; registration checks the Pwned Passwords range API using k-anonymity.
+- Browser sessions use HttpOnly, SameSite cookies. Unsafe cookie-authenticated requests require a matching CSRF cookie/header and same-origin validation.
+- Session JWTs include a token version checked against the database. Logout and MFA changes increment the version.
+- MFA TOTP secrets are encrypted with AES-256-GCM. Recovery codes are stored as hashes and consumed with a database compare-and-swap so simultaneous challenges cannot both consume the same code.
+- Login and MFA endpoints use persistent SQLite-backed rate limits. Requests fail closed if the rate-limit store is unavailable.
+- People and pets are scoped by `created_by`; administrative operations require an administrator account with MFA enabled.
+- SQL values are parameterized and sort columns are selected from allowlists. Search text and record text fields have explicit length and Unicode validation.
+- JSON request bodies are limited to 16 KiB. Unknown API routes return JSON 404 responses. Static dotfiles are denied.
+- CSV output neutralizes spreadsheet formula prefixes. Security headers and content-security policies are applied by Express.
+- Legacy data migration is transactional and refuses to silently discard rows with missing owners.
+
+## Automated attack-oriented coverage
+
+The test suites exercise representative cases for:
+
+- Invalid credentials, duplicate/concurrent registration, login and MFA challenge flows.
+- Cross-origin login/registration attempts, missing CSRF proof, session revocation and ownership isolation.
+- Reuse of an MFA challenge and concurrent reuse of one recovery code across separate challenges.
+- Rate-limit behavior and database failure handling.
+- Invalid IDs, unsafe sort keys, invalid pagination, SQL LIKE wildcard escaping and malformed search input.
+- Oversized text fields, control characters, bidi formatting controls and unpaired Unicode surrogates.
+- CSV formula injection, migration rollback and API error responses.
+- Frontend cookie restoration, credentialed requests and CSRF header attachment.
+
+CI runs backend and frontend tests and builds, plus dependency audits at the configured severity threshold.
+
+## MFA challenge lifecycle
+
+Login challenges expire after five minutes. On an MFA-enabled password login, the application opportunistically removes expired challenges and consumed challenges older than 24 hours. This bounds stale challenge storage during normal login activity; it is not a continuously running cleanup worker.
+
+## Audit-log retention
+
+Audit events include actor, action, entity identifiers, timestamp and request IP address. They deliberately exclude passwords, session tokens and MFA secrets.
+
+**Project retention policy: 365 days.** The current application does not automatically delete audit rows. A deployment operator must implement and schedule retention cleanup after considering applicable legal, security and backup requirements. Before purging, test the operation against a database copy and verify that backups follow a documented expiry policy. Do not silently truncate the audit log as part of ordinary startup.
+
+## Deployment assumptions and limitations
+
+- Deploy behind HTTPS. Configure `APP_ORIGIN` to the exact browser origin when a reverse proxy or custom domain is used.
+- Do not enable Express `trust proxy` unless the trusted proxy chain is explicitly configured; client IP handling affects rate limiting and audit metadata.
+- SQLite operations use better-sqlite3 synchronously on the Node.js event loop. Keep the workload small, queries bounded and the database on reliable local storage. Multiple hosts with separate SQLite files do not share rate-limit state.
+- Back up `MFA_ENCRYPTION_KEY` securely. Losing it makes enrolled TOTP secrets unreadable.
+- Protect the database and backups as sensitive data. The application does not currently provide account-wide export/deletion or a tested production backup/restore workflow.
+- No claim is made that every possible attack has been tested. Manual penetration testing, production configuration review, infrastructure review and independent security assessment remain outside automated CI.
+
+## Recommended pre-deployment checks
+
+1. Run backend and frontend tests and production builds on the exact commit.
+2. Run `npm audit --audit-level=moderate` in both dependency trees and review any exceptions.
+3. Verify TLS, cookie flags, CSP and other response headers at the deployed public origin.
+4. Verify registration policy, JWT and MFA key provisioning, proxy trust and database file permissions.
+5. Exercise backup and restore on a separate environment.
+6. Review logs and audit data for accidental personal data or secrets.
+7. Perform an independent security review before storing real household or health-related records.
