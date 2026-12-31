@@ -23,3 +23,5 @@ button:disabled { opacity: .6; cursor: wait; }
 .success { color: #067647; background: #ecfdf3; }
 .disclaimer { font-size: .9rem; color: var(--muted, #667085); }
 @media (max-width: 600px) { .card { padding: 1rem; } .entries li { align-items: flex-start; } }
+
+.form-actions, .entry-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
