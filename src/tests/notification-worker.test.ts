@@ -191,6 +191,13 @@ describe("notification outbox delivery", () => {
         expect(await db.get("SELECT id FROM audit_log WHERE action = 'test.old_retention'")).toBeUndefined();
     });
 
+    it("requires HTTPS for production email webhook delivery", async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("EMAIL_WEBHOOK_URL", "http://mail.example.test/send");
+        vi.stubEnv("EMAIL_WEBHOOK_TOKEN", "test-token");
+        await expect(processOutboxBatch(new Date(), 5)).rejects.toThrow("must use HTTPS");
+    });
+
     it("does not run without an email delivery provider configuration", async () => {
         expect(await processOutboxBatch(new Date(), 5)).toBe(0);
     });
