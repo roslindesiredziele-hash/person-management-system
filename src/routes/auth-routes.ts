@@ -144,7 +144,7 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
     const challenge = req.body?.challengeId;
     const code = req.body?.code;
     if (typeof challenge !== "string" || !/^[A-Za-z0-9_-]{40,50}$/.test(challenge) ||
-        typeof code !== "string" || !/^(?:[0-9]{6}|[a-fA-F0-9]{16})$/.test(code)) {
+        typeof code !== "string" || !/^(?:[0-9]{6}|[a-fA-F0-9]{16}|[a-fA-F0-9]{32})$/.test(code)) {
         res.status(400).json({ error: "Invalid MFA challenge or code" });
         return;
     }
@@ -200,7 +200,7 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
         res.status(401).json({ error: "MFA challenge expired or already used" });
         return;
     }
-    if (/^[a-fA-F0-9]{16}$/.test(code)) {
+    if (/^(?:[a-fA-F0-9]{16}|[a-fA-F0-9]{32})$/.test(code)) {
         // Compare-and-swap prevents concurrent challenges consuming one recovery code twice.
         const recoveryUpdate = await db.run(
             "UPDATE users SET mfa_recovery_hashes = ? WHERE id = ? AND mfa_recovery_hashes IS ? AND mfa_enabled = 1",
