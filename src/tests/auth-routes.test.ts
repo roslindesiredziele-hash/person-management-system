@@ -27,9 +27,9 @@ function base32Decode(secret: string): Buffer {
     return Buffer.from(output);
 }
 
-function currentTotp(secret: string, offset = 0): string {
+function currentTotp(secret: string, stepOffset = 0): string {
     const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + offset));
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + stepOffset));
     const digest = createHmac('sha1', base32Decode(secret)).update(counter).digest();
     const offset = digest[digest.length - 1] & 15;
     const binary = ((digest[offset] & 127) << 24) | ((digest[offset + 1] & 255) << 16) |
