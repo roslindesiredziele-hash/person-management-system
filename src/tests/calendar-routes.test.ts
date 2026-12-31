@@ -49,6 +49,19 @@ describe("private iCalendar feeds", () => {
     });
 
     it("exports escaped, folded due-date events without private notes or costs", async () => {
+        const today = new Date().toISOString().slice(0, 10);
+        await db.run(
+            `INSERT INTO health_records
+             (pet_id, kind, title, performed_on, next_due_on, created_by)
+             VALUES (?, 'test', ?, ?, ?, ?)`,
+            [petId, "é".repeat(100), today, addCalendarDays(today, 60), userId]
+        );
+        await db.run(
+            `INSERT INTO health_records
+             (pet_id, kind, title, performed_on, next_due_on, completed_at, created_by)
+             VALUES (?, 'vaccination', 'Completed event', ?, ?, ?, ?)`,
+            [petId, today, addCalendarDays(today, 30), new Date().toISOString(), userId]
+        );
         const created = await request(app).post("/api/calendar/feeds").set(auth).send({});
         const response = await request(app).get(created.body.path);
         expect(response.status).toBe(200);
@@ -56,8 +69,9 @@ describe("private iCalendar feeds", () => {
         expect(response.headers["content-disposition"]).toContain("pet-care.ics");
         expect(response.headers["cache-control"]).toBe("no-store");
         expect(response.text).toContain("BEGIN:VCALENDAR");
-        expect(response.text).toContain("BEGIN:VEVENT");
+        expect(response.text.match(/BEGIN:VEVENT/g)?.length).toBe(2);
         expect(response.text).toContain("SUMMARY:Milo: Annual\\, check\\;\\\\ review");
+        expect(response.text).toContain("\\r\\n ");
         expect(response.text).not.toContain("private owner notes");
         expect(response.text).not.toContain("25000");
         expect(response.text).toContain("DTSTART;VALUE=DATE:");
