@@ -74,6 +74,11 @@ export class PrivacySettingsPage {
         });
     }
 
+    protected calendarFeedStatus(feed: CalendarFeed): string {
+        if (feed.revokedAt) return "Revoked";
+        return Date.parse(feed.expiresAt) <= Date.now() ? "Expired" : "Active";
+    }
+
     protected revokeCalendarFeed(feed: CalendarFeed): void {
         this.calendarBusy.set(true);
         this.calendarApi.revoke(feed.id).subscribe({
