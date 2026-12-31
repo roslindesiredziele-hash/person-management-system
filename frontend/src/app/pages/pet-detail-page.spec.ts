@@ -49,6 +49,38 @@ describe("PetDetailPage", () => {
         expect(text).toContain("Pet profile");
     });
 
+    it("edits an existing care record", () => {
+        const buttons = Array.from(
+            fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
+        );
+        const edit = buttons.find(item => item.textContent?.trim() === "Edit");
+        if (!edit) throw new Error("Edit care record button not found");
+        edit.click();
+        fixture.detectChanges();
+
+        const title = fixture.nativeElement.querySelector('input[name="title"]') as HTMLInputElement;
+        title.value = "Booster vaccination";
+        title.dispatchEvent(new Event("input"));
+        fixture.detectChanges();
+
+        const save = Array.from(
+            fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
+        ).find(item => item.textContent?.includes("Save care record"));
+        if (!save) throw new Error("Save care record button not found");
+        save.click();
+
+        const update = http.expectOne("api/pets/7/records/1");
+        expect(update.request.method).toBe("PUT");
+        expect(update.request.body.title).toBe("Booster vaccination");
+        update.flush({
+            id: 1, petId: 7, kind: "vaccination", title: "Booster vaccination",
+            performedOn: "2026-01-15", nextDueOn: "2027-01-15", repeatEveryDays: 365,
+            providerId: null, batchOrDose: null, costCents: null, notes: null
+        });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain("Booster vaccination");
+    });
+
     it("saves the profile using the pet-scoped endpoint", () => {
         const buttons = Array.from(
             fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
