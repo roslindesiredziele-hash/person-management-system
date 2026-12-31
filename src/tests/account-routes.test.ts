@@ -102,3 +102,41 @@ describe("account deletion", () => {
         expect(await db.get("SELECT id FROM users WHERE id = ?", admin!.id)).toBeTruthy();
     });
 });
+
+it("preserves account data when deletion would cascade-delete another account's pet", async () => {
+    const { petId } = await createOwnedPet();
+    await request(app).post(`/api/pets/${petId}/records`).set(auth).send({
+        kind: "vet_visit", title: "Keep on rollback", performedOn: "2026-01-01"
+    });
+    await request(app).post(`/api/pets/${petId}/weights`).set(auth).send({
+        measuredOn: "2026-01-01", weightGrams: 12000
+    });
+
+    await authHeader("foreign_account_pet_owner");
+    const foreign = await db.get<{ id: number }>(
+        "SELECT id FROM users WHERE username = ?",
+        "foreign_account_pet_owner"
+    );
+    const pet = await db.get<{ owner_id: number }>(
+        "SELECT owner_id FROM pets WHERE id = ?",
+        petId
+    );
+    const foreignPet = await db.get<{ id: number }>(
+        `INSERT INTO pets (name, species, owner_id, created_by)
+         VALUES ('Foreign account pet', 'dog', ?, ?) RETURNING id`,
+        [pet!.owner_id, foreign!.id]
+    );
+
+    const response = await request(app).delete("/api/account").set(auth).send({
+        password: PASSWORD
+    });
+
+    expect(response.status).toBe(409);
+    expect(await db.get("SELECT id FROM users WHERE id = ?", userId)).toBeTruthy();
+    expect(await db.get("SELECT id FROM people WHERE id = ?", pet!.owner_id)).toBeTruthy();
+    expect(await db.get("SELECT id FROM pets WHERE id = ?", petId)).toBeTruthy();
+    expect(await db.get("SELECT id FROM pets WHERE id = ?", foreignPet!.id)).toBeTruthy();
+    expect(await db.get("SELECT id FROM health_records WHERE pet_id = ?", petId)).toBeTruthy();
+    expect(await db.get("SELECT id FROM weights WHERE pet_id = ?", petId)).toBeTruthy();
+});
+
