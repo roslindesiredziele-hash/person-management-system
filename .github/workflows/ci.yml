@@ -6,9 +6,9 @@ permissions:
 on:
   workflow_dispatch:
   push:
-    branches: [master, main, upgrade, "portfolio/**"]
+    branches: [master, main, upgrade, "portfolio/**", pr5-optional-expansion-final]
   pull_request:
-    branches: [master, main, upgrade, pr2-pet-records, pr3-care-dashboard, pr4-operations-privacy, pr5-optional-expansion]
+    branches: [master, main, upgrade, pr2-pet-records, pr3-care-dashboard, pr4-operations-privacy, pr5-optional-expansion, pr5-optional-expansion-final]
 
 jobs:
   backend:
