@@ -49,7 +49,7 @@
     @if (newCalendarFeed(); as feed) {
       <div class="share-created" role="status">
         <strong>Copy this private URL now — the token is shown only once.</strong>
-        <a [href]="feed.path">{{ feed.path }}</a>
+        <a [href]="feed.url">{{ feed.url }}</a>
         <span>Expires {{ feed.expiresAt | date:'medium' }}</span>
       </div>
     }
