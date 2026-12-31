@@ -92,7 +92,11 @@ describe('PetTab', () => {
 
     const create = httpTesting.expectOne('api/pets');
     expect(create.request.method).toBe('POST');
-    expect(create.request.body).toEqual({ name: 'Rio', species: 'parrot', breed: null, age: null, ownerId: 1 });
+    expect(create.request.body).toEqual({
+      name: 'Rio', species: 'parrot', breed: null, age: null, ownerId: 1,
+      birthDate: null, birthDateEstimated: false, sex: null, neutered: null,
+      microchipNumber: null, colour: null, status: 'active', notes: null
+    });
     create.flush({ id: 3, name: 'Rio', species: 'parrot', ownerId: 1, ownerName: 'Ada Lovelace' });
     httpTesting.expectOne('api/pets').flush([...pets, { id: 3, name: 'Rio', species: 'parrot', ownerId: 1, ownerName: 'Ada Lovelace' }]);
     fixture.detectChanges();
