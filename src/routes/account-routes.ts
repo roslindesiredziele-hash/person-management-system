@@ -63,6 +63,12 @@ accountRouter.get("/export", rateLimit(10, 60 * 60 * 1000, "account-export"), as
          FROM reminders WHERE user_id = ? ORDER BY id`,
         user.id
     );
+    const calendarFeeds = await db.all(
+        `SELECT id, expires_at AS expiresAt, revoked_at AS revokedAt,
+                last_used_at AS lastUsedAt, created_at AS createdAt
+         FROM calendar_feeds WHERE user_id = ? ORDER BY id`,
+        user.id
+    );
     const auditEvents = await db.all(
         `SELECT action, entity_type AS entityType, entity_id AS entityId,
                 metadata_json AS metadata, created_at AS createdAt
@@ -82,6 +88,7 @@ accountRouter.get("/export", rateLimit(10, 60 * 60 * 1000, "account-export"), as
         notifications,
         shareLinks,
         reminders,
+        calendarFeeds,
         auditEvents,
     });
 });
