@@ -19,6 +19,7 @@ type SessionUser = { id: number; role: "user" | "admin" };
 
 const PERSON_SELECT = `
     SELECT people.id AS id, people.name AS name, people.surname AS surname, people.age AS age, people.pet AS pet,
+           people.contact_role AS contactRole, people.phone AS phone, people.email AS email,
            (SELECT COUNT(*) FROM pets WHERE pets.owner_id = people.id) AS petCount
     FROM people`;
 
@@ -134,10 +135,12 @@ personRouterDb.post('/', async (req: Request, res: Response) => {
     const parsed = parsePersonInput(req.body);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     const user = res.locals.user as SessionUser;
-    const { name, surname, age, pet } = parsed.value;
+    const { name, surname, age, pet, contactRole, phone, email } = parsed.value;
     const created = await db.get<PersonDb>(
-        'INSERT INTO people (name, surname, age, pet, created_by) VALUES (?, ?, ?, ?, ?) RETURNING id, name, surname, age, pet',
-        [name, surname, age, pet, user.id]
+        `INSERT INTO people (name, surname, age, pet, contact_role, phone, email, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING id, name, surname, age, pet, contact_role AS contactRole, phone, email`,
+        [name, surname, age, pet, contactRole, phone, email, user.id]
     );
     await writeAuditLog(user.id, "person.create", "person", created!.id, {}, req.ip ?? null);
     res.status(201).json(created);
@@ -149,12 +152,13 @@ personRouterDb.put('/:id', async (req: Request, res: Response) => {
     const parsed = parsePersonInput(req.body);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     const user = res.locals.user as SessionUser;
-    const { name, surname, age, pet } = parsed.value;
+    const { name, surname, age, pet, contactRole, phone, email } = parsed.value;
     const updated = await db.get<PersonDb>(
-        `UPDATE people SET name = ?, surname = ?, age = ?, pet = ?
+        `UPDATE people SET name = ?, surname = ?, age = ?, pet = ?,
+            contact_role = ?, phone = ?, email = ?
          WHERE id = ? AND (created_by = ? OR ? = 'admin')
-         RETURNING id, name, surname, age, pet`,
-        [name, surname, age, pet, id, user.id, user.role]
+         RETURNING id, name, surname, age, pet, contact_role AS contactRole, phone, email`,
+        [name, surname, age, pet, contactRole, phone, email, id, user.id, user.role]
     );
     if (!updated) { res.status(404).json({ error: 'Person not found' }); return; }
     await writeAuditLog(user.id, "person.update", "person", id, {}, req.ip ?? null);
