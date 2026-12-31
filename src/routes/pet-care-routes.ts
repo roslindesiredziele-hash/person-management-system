@@ -256,7 +256,8 @@ petCareRouter.get("/:petId/records", async (req: Request, res: Response) => {
         `SELECT id, pet_id AS petId, kind, title, performed_on AS performedOn,
                 next_due_on AS nextDueOn, repeat_every_days AS repeatEveryDays,
                 provider_id AS providerId, batch_or_dose AS batchOrDose,
-                cost_cents AS costCents, notes, created_at AS createdAt
+                cost_cents AS costCents, notes, created_at AS createdAt,
+                completed_at AS completedAt, next_record_id AS nextRecordId
          FROM health_records WHERE pet_id = ?
          ORDER BY performed_on DESC, id DESC`,
         [petId]
