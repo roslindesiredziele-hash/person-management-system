@@ -9,7 +9,7 @@ describe("iCalendar text safety", () => {
         expect(escapeIcsText(input)).toBe(
             "SUMMARY:Cat\\, dose\\; path\\\\file\\nATTENDEE:evil@example.test"
         );
-        expect(escapeIcsText("A\\tB")).toBe("A B");
+        expect(escapeIcsText("A\tB")).toBe("A B");
     });
 
     it("folds long UTF-8 lines to at most 75 octets without splitting code points", () => {
