@@ -208,10 +208,36 @@ export async function processOutboxBatch(now = new Date(), limit = 10): Promise<
     return processed;
 }
 
+export async function cleanupExpiredOperationalData(now = new Date()): Promise<void> {
+    const current = now.toISOString();
+    const shareCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const outboxCutoff = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const auditCutoff = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString();
+
+    await db.run(
+        "UPDATE notification_settings SET verification_token_hash = NULL, verification_expires_at = NULL WHERE verification_expires_at IS NOT NULL AND verification_expires_at <= ?",
+        current
+    );
+    await db.run(
+        "DELETE FROM share_links WHERE expires_at <= ? OR revoked_at <= ?",
+        [shareCutoff, shareCutoff]
+    );
+    await db.run(
+        "DELETE FROM email_outbox WHERE status IN ('sent', 'failed') AND created_at <= ?",
+        outboxCutoff
+    );
+    await db.run(
+        "DELETE FROM reminders WHERE status IN ('sent', 'done', 'dismissed') AND created_at <= ?",
+        auditCutoff
+    );
+    await db.run("DELETE FROM audit_log WHERE created_at <= ?", auditCutoff);
+}
+
 export function startNotificationWorker(): ReturnType<typeof setInterval> | undefined {
     if (!process.env.EMAIL_WEBHOOK_URL || !process.env.EMAIL_WEBHOOK_TOKEN) return undefined;
     const run = async () => {
         try {
+            await cleanupExpiredOperationalData();
             await generateDueReminders();
             await processOutboxBatch();
         } catch (error) {
