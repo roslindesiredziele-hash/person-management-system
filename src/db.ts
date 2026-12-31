@@ -295,12 +295,7 @@ export async function migratePetCareSchema(
             CREATE UNIQUE INDEX IF NOT EXISTS idx_pets_account_microchip
                 ON pets(created_by, microchip_number)
                 WHERE microchip_number IS NOT NULL AND TRIM(microchip_number) <> '';
-            CREATE INDEX IF NOT EXISTS idx_health_records_pet_date
-                ON health_records(pet_id, performed_on DESC);
-        `.replace(
-            "CREATE INDEX IF NOT EXISTS idx_health_records_pet_date\n                ON health_records(pet_id, performed_on DESC);",
-            ""
-        ));
+        `);
 
         await database.exec(`
             CREATE TABLE IF NOT EXISTS health_records (
