@@ -32,6 +32,9 @@ A learning-focused full-stack application for managing people and their pets. Th
 - Pet profile pages with birth-date estimates, sex, neuter status, microchip, colour and lifecycle status.
 - Per-pet health/care history and dated weight measurements.
 - Care dashboard with overdue and due-within-90-days views; completing a recurring item creates the next due record exactly once.
+- Email verification and owner-configured reminders through a retryable webhook outbox.
+- Expiring, revocable read-only pet summaries; share tokens are stored only as hashes.
+- Authenticated JSON account export and password-confirmed account deletion.
 - Login/registration form and sign-in/sign-out navigation.
 - HTTP interceptor that sends cookies and CSRF proof for state-changing API requests.
 - MFA challenge step during sign-in.
@@ -104,7 +107,11 @@ The Angular build is written to frontend/dist/frontend. The backend TypeScript b
 | ALLOW_REGISTRATION | Enabled outside production; disabled by default in production | Set to true to explicitly enable public registration in production |
 | AUTH_RATE_LIMIT | 30 | Maximum login/registration attempts per IP per 15-minute window; valid range is 1–1000 |
 | MFA_ENCRYPTION_KEY | None | Required to enable TOTP; generate a 32-byte hex key with `openssl rand -hex 32` |
-| APP_ORIGIN | Derived from request host | Optional exact frontend origin for same-origin checks when deployed behind a reverse proxy or custom domain |
+| APP_ORIGIN | Derived from request host | Exact frontend origin for same-origin checks |
+| APP_PUBLIC_URL | APP_ORIGIN | Public origin used to construct email verification links |
+| EMAIL_WEBHOOK_URL | Unset | Optional HTTPS endpoint implementing the documented email webhook contract; worker is disabled if unset |
+| EMAIL_WEBHOOK_TOKEN | Unset | Bearer token for the email webhook; never commit it |
+| EMAIL_FROM | no-reply@example.invalid | Sender address included in webhook payloads |
 
 Generate cryptographically random JWT and MFA encryption keys for deployments and provide them through the environment. Do not commit secrets or the local database. The development JWT secret is generated randomly at process startup, so development sessions become invalid after a server restart.
 
@@ -161,6 +168,16 @@ All routes are prefixed with `/api`. People and pets endpoints require an authen
 | POST | /auth/mfa/enable | Authenticated + CSRF | Verify TOTP, enable MFA and return one-time recovery codes |
 | POST | /auth/mfa/disable | Authenticated + CSRF | Disable MFA after TOTP verification |
 | GET | /auth/audit?limit=100 | Administrator | Read recent security audit events (limit 1–200) |
+| GET | /account/export | Authenticated | Download the caller's account data as JSON |
+| DELETE | /account | Authenticated + CSRF + current password | Permanently delete the caller's account and owned data |
+| GET | /settings/notifications | Authenticated | Read email reminder preferences |
+| PUT | /settings/notifications | Authenticated + CSRF | Update email, timezone and reminder days; a new address must be verified |
+| GET | /notifications/verify?token=... | Public, rate-limited | Display an explicit email verification confirmation form |
+| POST | /notifications/verify | Public, rate-limited | Confirm the email verification token |
+| GET | /pets/:id/share-links | Authenticated | List share-link metadata without tokens |
+| POST | /pets/:id/share-links | Authenticated + CSRF + rate-limited | Create a read-only summary link that expires within 30 days |
+| DELETE | /pets/:id/share-links/:linkId | Authenticated + CSRF | Revoke a share link |
+| GET | /shared/:token | Public, rate-limited | Read a limited pet summary using an expiring share token |
 | GET | /persons | Authenticated | List the caller's people; admins can list all |
 | GET | /persons/export.csv | Authenticated | Export the caller's people as safe CSV |
 | POST | /persons | Authenticated + CSRF | Create a person owned by the caller |
@@ -260,6 +277,10 @@ The database contains:
 - people: person records, including the legacy free-text pet field.
 - users: unique case-insensitive usernames and password hashes.
 - pets: structured pet records linked to people.id by a foreign key, including optional profile fields.\n- health_records: dated owner-entered care events linked to pets, including completion state and the generated next-record reference; deleting a pet cascades to its records.\n- weights: dated integer gram measurements linked to pets; one measurement per pet per date.
+- notification_settings: per-account verified email, timezone and reminder preferences.
+- reminders: deduplicated reminder instances for a care record and due date.
+- email_outbox: queued verification and reminder messages with retry state and idempotency keys.
+- share_links: hashed, expiring, revocable tokens for read-only pet summaries.
 
 Foreign keys are enabled. Deleting a person cascades to that person's structured pet records. The legacy people.pet text field remains for compatibility with the original project and is not the source of structured pet records.
 
@@ -272,6 +293,39 @@ The better-sqlite3 adapter preserves the route layer's promise-shaped get, all, 
 The authenticated dashboard groups incomplete records with a `next_due_on` date into overdue items and items due within a selected 1–90 day window (30 days by default). Date calculations use UTC calendar dates, not local-time durations, so month boundaries and leap days are predictable.
 
 Marking a repeating care record complete is transactional: the source record is marked complete and its next occurrence is created in the same SQLite transaction. A stored completion timestamp and next-record reference make retries idempotent; repeating the request returns the same next-record identifier rather than creating duplicate occurrences. A record without a repeat interval is marked complete without generating another record. The application does not invent medical schedules: the owner enters the repeat interval based on professional guidance.
+
+### Operations and privacy (Phase 3)
+
+**Account data rights**
+- `GET /api/account/export` returns the authenticated account's people, pets, health records, weights, notification settings, share-link metadata, reminders and audit events as JSON. Password hashes, MFA secrets and raw share tokens are excluded.
+- `DELETE /api/account` requires the current password and CSRF proof. It deletes the user's owned people/pets and associated care data, notification settings, reminder/outbox rows and share links in one SQLite transaction. The last administrator account cannot be deleted. The deletion audit event is retained with its actor reference nulled by the foreign key.
+
+**Read-only sharing**
+- A share token contains 256 bits of randomness; only its SHA-256 hash is stored.
+- Links expire after 1–30 days (7 by default), can be revoked, and are automatically revoked when pet account ownership is transferred.
+- Public summaries omit owner identity, private notes, costs and batch/dose information. Responses use `Cache-Control: no-store`; share-token paths are redacted from request logs.
+- Public share reads and link creation are rate-limited.
+
+**Email verification and reminders**
+- Email addresses must be verified before reminder delivery. Verification links expire after 30 minutes and require an explicit POST confirmation; a GET only displays the confirmation form so automated link scanners do not verify addresses.
+- Reminder preferences store an IANA timezone and 1–5 unique reminder lead times (1–90 days).
+- A worker generates deduplicated reminders and queues messages in SQLite. Delivery is disabled unless `EMAIL_WEBHOOK_URL` and `EMAIL_WEBHOOK_TOKEN` are configured.
+- The webhook receives JSON `{to, from, subject, text}`, a bearer token and an `Idempotency-Key` header. The receiving provider must honor the idempotency key because delivery is at-least-once if the worker crashes after the provider accepts a message but before SQLite records success.
+- Failed deliveries use exponential backoff and become failed after eight attempts. Requests use HTTPS (except localhost in development), reject redirects and time out after ten seconds.
+
+**Retention**
+- Expired verification tokens are cleared by the worker.
+- Expired or revoked share-link metadata is removed 30 days after its expiry/revocation time.
+- Sent/failed outbox messages are retained for 90 days.
+- Completed reminders and audit events are retained for 365 days.
+- Pending messages and reminders are not removed by these retention jobs.
+
+**Docker and SQLite operations**
+- The Docker image builds the Angular frontend and Express backend, serves the SPA and API from one container, runs as the non-root Node user, and stores SQLite in the persistent `/data` volume.
+- Copy `.env.example` to `.env`, replace all secrets and origins, then run `docker compose up --build -d`. Configure HTTPS at a trusted reverse proxy; do not expose the container directly to the public internet without TLS and proxy hardening.
+- Bootstrap the first administrator as a one-off command using temporary environment variables, not values committed to `.env` or shell history.
+- Create an online SQLite backup with `npm run backup -- /data/backups/app.sqlite3`. Restore only to a new file with `npm run restore -- /data/backups/app.sqlite3 /data/app-restored.sqlite3`; stop the application first, check the restored database and then point `DATABASE_PATH` at the new file.
+- Protect backups as sensitive data and rehearse restore procedures before relying on them.
 
 ### Pet care records (Phase 1)
 
