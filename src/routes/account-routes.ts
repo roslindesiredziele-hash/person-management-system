@@ -12,7 +12,7 @@ accountRouter.use(requireAuth);
 
 type SessionUser = { id: number; username: string; role: "user" | "admin" };
 
-accountRouter.get("/export", async (_req: Request, res: Response) => {
+accountRouter.get("/export", rateLimit(10, 60 * 60 * 1000, "account-export"), async (_req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const people = await db.all(
         "SELECT id, name, surname, age, pet FROM people WHERE created_by = ? ORDER BY id",
