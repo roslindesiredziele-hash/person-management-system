@@ -73,6 +73,13 @@ describe("medication courses and dose records", () => {
         expect((await request(app).post(`/api/pets/${petId}/medication-courses/${courseId}/doses`).set(ownerAuth)
             .send({ scheduledAt: "2026-12-02T09:00:00Z", amount: "1 tablet" })).status).toBe(409);
         expect((await request(app).get(`/api/pets/${petId}/medication-courses/${courseId}/doses`).set(ownerAuth)).body).toHaveLength(1);
+        const otherPet = await db.get<{ id: number }>("INSERT INTO pets (name, species, owner_id, created_by) SELECT 'Other', 'cat', owner_id, created_by FROM pets WHERE id = ? RETURNING id", petId);
+        const otherCourse = await request(app).post(`/api/pets/${otherPet!.id}/medication-courses`).set(ownerAuth)
+            .send({ medicationName: "Other course", startOn: "2026-12-01" });
+        const otherDose = await request(app).post(`/api/pets/${otherPet!.id}/medication-courses/${otherCourse.body.id}/doses`).set(ownerAuth)
+            .send({ scheduledAt: "2026-12-03T09:00:00Z", amount: "1 unit" });
+        expect((await request(app).put(`/api/pets/${petId}/medication-courses/${otherCourse.body.id}/doses/${otherDose.body.id}`).set(ownerAuth)
+            .send({ scheduledAt: "2026-12-03T09:00:00Z", amount: "2 units" })).status).toBe(404);
         expect((await request(app).put(`/api/pets/${petId}/medication-courses/${courseId}/doses/${dose.body.id}`).set(ownerAuth)
             .send({ scheduledAt: "2026-12-02T09:00:00Z", amount: "2 tablets", administeredAt: "2026-12-02T09:05:00Z" })).status).toBe(200);
         expect((await request(app).delete(`/api/pets/${petId}/medication-courses/${courseId}/doses/${dose.body.id}`).set(ownerAuth)).status).toBe(204);

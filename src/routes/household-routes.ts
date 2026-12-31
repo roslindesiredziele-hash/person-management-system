@@ -229,8 +229,21 @@ householdRouter.put("/:petId/medication-courses/:courseId/doses/:doseId", async 
         res.status(400).json({ error: "Invalid dose fields" }); return;
     }
     if (!await petAccess(petId, user, true)) { res.status(404).json({ error: "Pet not found or write access denied" }); return; }
-    const result = await db.run(
-        "UPDATE medication_doses SET scheduled_at = ?, amount = ?, administered_at = ?, notes = ? WHERE id = ? AND course_id = ?",
+    if (!await db.get("SELECT id FROM medication_courses WHERE id = ? AND pet_id = ?", [courseId, petId])) {
+        res.status(404).json({ error: "Medication course not found" }); return;
+    }
+    let result: { changes: number };
+    try {
+        result = await db.run(
+            "UPDATE medication_doses SET scheduled_at = ?, amount = ?, administered_at = ?, notes = ? WHERE id = ? AND course_id = ?",
+            [scheduledAt, amount, administeredAt, notes, doseId, courseId]
+        );
+    } catch (error) {
+        if (error instanceof Error && error.message.includes("UNIQUE constraint failed: medication_doses.course_id, medication_doses.scheduled_at")) {
+            res.status(409).json({ error: "A dose is already scheduled for this time" }); return;
+        }
+        throw error;
+    }
         [scheduledAt, amount, administeredAt, notes, doseId, courseId]
     );
     if (!result.changes) { res.status(404).json({ error: "Dose not found" }); return; }
@@ -241,6 +254,9 @@ householdRouter.delete("/:petId/medication-courses/:courseId/doses/:doseId", asy
     const petId = parseId(req.params.petId), courseId = parseId(req.params.courseId), doseId = parseId(req.params.doseId), user = res.locals.user as User;
     if (petId === null || courseId === null || doseId === null) { res.status(400).json({ error: "Invalid id" }); return; }
     if (!await petAccess(petId, user, true)) { res.status(404).json({ error: "Pet not found or write access denied" }); return; }
+    if (!await db.get("SELECT id FROM medication_courses WHERE id = ? AND pet_id = ?", [courseId, petId])) {
+        res.status(404).json({ error: "Medication course not found" }); return;
+    }
     const result = await db.run("DELETE FROM medication_doses WHERE id = ? AND course_id = ?", [doseId, courseId]);
     if (!result.changes) { res.status(404).json({ error: "Dose not found" }); return; }
     await writeAuditLog(user.id, "medication.dose.delete", "medication_dose", doseId, { petId, courseId }, req.ip ?? null);
@@ -311,7 +327,15 @@ householdRouter.get("/:petId/documents/:documentId/download", async (req: Reques
     if (!doc) { res.status(404).json({ error: "Document not found" }); return; }
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(doc.storage_key)) { res.status(404).json({ error: "Document not found" }); return; }
     const target = path.join(DOCUMENT_ROOT, doc.storage_key);
-    const bytes = await readFile(target);
+    let bytes: Buffer;
+    try {
+        bytes = await readFile(target);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+            res.status(404).json({ error: "Document file is unavailable" }); return;
+        }
+        throw error;
+    }
     res.set({
         "Content-Type": doc.media_type,
         "Content-Length": String(bytes.length),
