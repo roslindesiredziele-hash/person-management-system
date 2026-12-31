@@ -75,7 +75,7 @@ describe('pet filters', () => {
 
     it('rejects invalid pet search text', async () => {
         expect((await request(app).get('/api/pets').set(auth).query({ q: 'x'.repeat(201) })).status).toBe(400);
-        expect((await request(app).get('/api/pets').set(auth).query({ q: 'bad\\nquery' })).status).toBe(400);
+        expect((await request(app).get('/api/pets').set(auth).query({ q: 'bad\nquery' })).status).toBe(400);
         expect((await request(app).get('/api/pets').set(auth).query({ q: ['one', 'two'] })).status).toBe(400);
     });
 
