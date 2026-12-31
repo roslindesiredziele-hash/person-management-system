@@ -40,6 +40,7 @@ export class PetDetailPage {
     };
 
     protected recordDraft: HealthRecordDraft = this.blankRecord();
+    protected readonly editingRecordId = signal<number | null>(null);
     protected weightDate = new Date().toISOString().slice(0, 10);
     protected weightGrams: number | null = null;
 
@@ -88,15 +89,47 @@ export class PetDetailPage {
             batchOrDose: this.recordDraft.batchOrDose.trim(),
             notes: this.recordDraft.notes.trim(),
         };
-        this.careApi.addRecord(this.petId, draft).subscribe({
+        const editingId = this.editingRecordId();
+        const save = editingId === null
+            ? this.careApi.addRecord(this.petId, draft)
+            : this.careApi.updateRecord(this.petId, editingId, draft);
+        save.subscribe({
             next: record => {
-                this.records.update(items => [record, ...items].sort((a, b) => b.performedOn.localeCompare(a.performedOn)));
+                this.records.update(items => {
+                    const nextItems = editingId === null
+                        ? [...items, record]
+                        : items.map(item => item.id === editingId ? record : item);
+                    return nextItems.sort((a, b) => b.performedOn.localeCompare(a.performedOn));
+                });
                 this.recordDraft = this.blankRecord();
+                this.editingRecordId.set(null);
                 this.busy.set(false);
-                this.successMessage.set("Care record added.");
+                this.successMessage.set(editingId === null ? "Care record added." : "Care record updated.");
             },
-            error: failure => this.fail("add care record", failure),
+            error: failure => this.fail(editingId === null ? "add care record" : "update care record", failure),
         });
+    }
+
+    protected editRecord(record: HealthRecord): void {
+        this.editingRecordId.set(record.id);
+        this.recordDraft = {
+            kind: record.kind,
+            title: record.title,
+            performedOn: record.performedOn,
+            nextDueOn: record.nextDueOn ?? "",
+            repeatEveryDays: record.repeatEveryDays,
+            providerId: record.providerId,
+            batchOrDose: record.batchOrDose ?? "",
+            costCents: record.costCents,
+            notes: record.notes ?? "",
+        };
+        this.clearMessages();
+    }
+
+    protected cancelRecordEdit(): void {
+        this.editingRecordId.set(null);
+        this.recordDraft = this.blankRecord();
+        this.clearMessages();
     }
 
     protected deleteRecord(record: HealthRecord): void {
