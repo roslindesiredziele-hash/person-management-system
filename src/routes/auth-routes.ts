@@ -117,10 +117,16 @@ authRouter.post('/login', requireSameOrigin, attemptLimiter, async (req: Request
     }
 
     if (user.mfa_enabled === 1) {
+        const now = Date.now();
+        // Opportunistically remove expired challenges and consumed challenges older than 24 hours.
+        await db.run(
+            "DELETE FROM mfa_login_challenges WHERE expires_at <= ? OR consumed_at <= ?",
+            [now, now - 24 * 60 * 60 * 1000]
+        );
         const challenge = randomBytes(32).toString("base64url");
         await db.run(
             "INSERT INTO mfa_login_challenges (challenge_hash, user_id, expires_at) VALUES (?, ?, ?)",
-            [challengeHash(challenge), user.id, Date.now() + 5 * 60 * 1000]
+            [challengeHash(challenge), user.id, now + 5 * 60 * 1000]
         );
         await writeAuditLog(user.id, "auth.mfa_challenge", "user", user.id, {}, req.ip ?? null);
         res.status(202).json({ mfaRequired: true, challengeId: challenge });
@@ -160,7 +166,8 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
     }
 
     let accepted = false;
-    let recoveryHashes = safeJsonArray(user.mfa_recovery_hashes);
+    const originalRecoveryHashes = user.mfa_recovery_hashes;
+    let recoveryHashes = safeJsonArray(originalRecoveryHashes);
     if (/^[0-9]{6}$/.test(code)) {
         accepted = verifyTotp(decryptTotpSecret(user.mfa_secret_enc), code);
     } else {
@@ -188,7 +195,16 @@ authRouter.post('/mfa/verify', requireSameOrigin, mfaAttemptLimiter, async (req:
         return;
     }
     if (/^[a-fA-F0-9]{16}$/.test(code)) {
-        await db.run("UPDATE users SET mfa_recovery_hashes = ? WHERE id = ?", [JSON.stringify(recoveryHashes), user.id]);
+        // Compare-and-swap prevents the same recovery code being accepted by
+        // concurrent challenges for the same account.
+        const recoveryUpdate = await db.run(
+            "UPDATE users SET mfa_recovery_hashes = ? WHERE id = ? AND mfa_recovery_hashes IS ? AND mfa_enabled = 1",
+            [JSON.stringify(recoveryHashes), user.id, originalRecoveryHashes]
+        );
+        if (recoveryUpdate.changes !== 1) {
+            res.status(401).json({ error: "Recovery code has already been used or is invalid" });
+            return;
+        }
     }
     await writeAuditLog(user.id, "auth.mfa_login", "user", user.id, { recoveryCodeUsed: /^[a-fA-F0-9]{16}$/.test(code) }, req.ip ?? null);
     setSessionCookies(res, issueToken(user), TOKEN_TTL_SECONDS);
