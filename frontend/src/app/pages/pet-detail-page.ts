@@ -30,15 +30,6 @@ export class PetDetailPage {
     protected readonly records = signal<HealthRecord[]>([]);
     protected readonly weights = signal<WeightEntry[]>([]);
     protected readonly shareLinks = signal<PetShareLink[]>([]);
-    protected readonly currentRole = signal<"owner" | "editor" | "viewer" | null>(null);
-
-    protected canWrite(): boolean {
-        return this.currentRole() === "owner" || this.currentRole() === "editor";
-    }
-
-    protected canManageShareLinks(): boolean {
-        return this.currentRole() === "owner";
-    }
     protected readonly newShareLink = signal<CreatedPetShareLink | null>(null);
     protected readonly shareBusy = signal(false);
     protected shareExpiryDays = 7;

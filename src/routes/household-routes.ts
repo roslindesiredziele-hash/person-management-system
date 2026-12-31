@@ -261,7 +261,7 @@ householdRouter.post("/:petId/medication-courses/:courseId/doses", async (req: R
     const petId = parseId(req.params.petId), courseId = parseId(req.params.courseId), user = res.locals.user as User;
     const scheduledAt = isoDateTime(req.body?.scheduledAt), amount = text(req.body?.amount, 80);
     const administeredAt = req.body?.administeredAt == null || req.body.administeredAt === "" ? null : isoDateTime(req.body.administeredAt);
-    const notes = req.body?.notes == null || req.body.notes === "" ? null : text(req.body.notes, 1000);
+    const notes = req.body?.notes == null || req.body.notes === "" ? null : multilineText(req.body.notes, 1000);
     if (petId === null || courseId === null || !scheduledAt || !amount ||
         (req.body?.administeredAt != null && req.body.administeredAt !== "" && !administeredAt) ||
         (req.body?.notes != null && req.body.notes !== "" && !notes)) {
@@ -289,7 +289,7 @@ householdRouter.put("/:petId/medication-courses/:courseId/doses/:doseId", async 
     const petId = parseId(req.params.petId), courseId = parseId(req.params.courseId), doseId = parseId(req.params.doseId), user = res.locals.user as User;
     const scheduledAt = isoDateTime(req.body?.scheduledAt), amount = text(req.body?.amount, 80);
     const administeredAt = req.body?.administeredAt == null || req.body.administeredAt === "" ? null : isoDateTime(req.body.administeredAt);
-    const notes = req.body?.notes == null || req.body.notes === "" ? null : text(req.body.notes, 1000);
+    const notes = req.body?.notes == null || req.body.notes === "" ? null : multilineText(req.body.notes, 1000);
     if (petId === null || courseId === null || doseId === null || !scheduledAt || !amount ||
         (req.body?.administeredAt != null && req.body.administeredAt !== "" && !administeredAt) ||
         (req.body?.notes != null && req.body.notes !== "" && !notes)) {
