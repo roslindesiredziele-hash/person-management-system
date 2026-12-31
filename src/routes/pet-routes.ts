@@ -34,8 +34,8 @@ async function findPet(id: number, user: SessionUser): Promise<PetDb | undefined
 
 petRouter.get('/', async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
-    const where = ["(pets.created_by = ? OR ? = 'admin')"];
-    const params: (string | number)[] = [user.id, user.role];
+    const where = ["(pets.created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pets.id AND m.user_id = ? AND m.revoked_at IS NULL))"];
+    const params: (string | number)[] = [user.id, user.role, user.id];
 
     const search = parseSearchText(req.query.q);
     if (!search.ok) {
@@ -91,9 +91,9 @@ petRouter.get('/species', async (_req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const rows = await db.all<{ species: string }[]>(
         `SELECT DISTINCT LOWER(TRIM(species)) AS species
-         FROM pets WHERE TRIM(species) <> '' AND (created_by = ? OR ? = 'admin')
+         FROM pets WHERE TRIM(species) <> '' AND (created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pets.id AND m.user_id = ? AND m.revoked_at IS NULL))
          ORDER BY species COLLATE NOCASE`,
-        [user.id, user.role]
+        [user.id, user.role, user.id]
     );
     res.json(rows.map((row) => row.species));
 });
@@ -103,8 +103,8 @@ petRouter.get('/export.csv', async (_req: Request, res: Response) => {
     const rows = await db.all<{ id: number; name: string; species: string; breed: string | null; age: number | null; ownerId: number; ownerName: string }[]>(
         `SELECT pets.id, pets.name, pets.species, pets.breed, pets.age, pets.owner_id AS ownerId,
                 people.name || ' ' || people.surname AS ownerName
-         ${PET_FROM} WHERE pets.created_by = ? OR ? = 'admin' ORDER BY pets.id`,
-        [user.id, user.role]
+         ${PET_FROM} WHERE pets.created_by = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM pet_household_members m WHERE m.pet_id = pets.id AND m.user_id = ? AND m.revoked_at IS NULL) ORDER BY pets.id`,
+        [user.id, user.role, user.id]
     );
     const csv = toCsv([
         ["id", "name", "species", "breed", "age", "ownerId", "ownerName"],
@@ -149,16 +149,22 @@ petRouter.put('/:id', async (req: Request, res: Response) => {
     const user = res.locals.user as SessionUser;
     const { name, species, breed, age, ownerId } = parsed.value;
 
+    const access = await petAccess(id, user, true);
+    if (!access) { res.status(404).json({ error: 'Pet not found or write access denied' }); return; }
+    const current = await db.get<{ owner_id: number }>("SELECT owner_id FROM pets WHERE id = ?", id);
+    if (!current) { res.status(404).json({ error: 'Pet not found' }); return; }
+    if (access !== "owner" && current.owner_id !== ownerId) {
+        res.status(403).json({ error: "Only the pet owner can change the linked person" }); return;
+    }
     const owner = await db.get<{ id: number }>(
         "SELECT id FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
         [ownerId, user.id, user.role]
     );
-    if (!owner) { res.status(400).json({ error: 'wrong ownerId' }); return; }
+    if (!owner && access === "owner") { res.status(400).json({ error: 'wrong ownerId' }); return; }
 
     const result = await db.run(
-        `UPDATE pets SET name = ?, species = ?, breed = ?, age = ?, owner_id = ?
-         WHERE id = ? AND (created_by = ? OR ? = 'admin')`,
-        [name, species, breed, age, ownerId, id, user.id, user.role]
+        `UPDATE pets SET name = ?, species = ?, breed = ?, age = ?, owner_id = ? WHERE id = ?`,
+        [name, species, breed, age, ownerId, id]
     );
     if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
     await writeAuditLog(user.id, "pet.update", "pet", id, {}, req.ip ?? null);
@@ -169,10 +175,9 @@ petRouter.delete('/:id', async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) { res.status(400).json({ error: 'wrong id' }); return; }
     const user = res.locals.user as SessionUser;
-    const result = await db.run(
-        "DELETE FROM pets WHERE id = ? AND (created_by = ? OR ? = 'admin')",
-        [id, user.id, user.role]
-    );
+    const access = await petAccess(id, user);
+    if (access !== "owner") { res.status(access ? 403 : 404).json({ error: "Only the pet owner can delete this pet" }); return; }
+    const result = await db.run("DELETE FROM pets WHERE id = ?", id);
     if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
     await writeAuditLog(user.id, "pet.delete", "pet", id, {}, req.ip ?? null);
     res.status(200).json({ message: `Pet with id ${id} deleted successfully` });
