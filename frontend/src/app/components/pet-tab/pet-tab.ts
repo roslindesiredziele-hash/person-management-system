@@ -47,6 +47,7 @@ export class PetTab {
   protected readonly page = signal(1);
   protected readonly pageSize = 8;
 
+  protected readonly today = new Date().toISOString().slice(0, 10);
   protected readonly busy = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly editingId = signal<number | null>(null);
