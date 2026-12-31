@@ -17,8 +17,9 @@ describe('PetCareService', () => {
 
   it('lists, creates, updates and deletes health records', () => {
     service.records(7).subscribe();
-    expect(http.expectOne('api/pets/7/records').request.method).toBe('GET');
-    http.expectOne('api/pets/7/records').flush([]);
+    const records = http.expectOne('api/pets/7/records');
+    expect(records.request.method).toBe('GET');
+    records.flush([]);
 
     const draft = {
       kind: 'vaccination' as const, title: 'Core', performedOn: '2025-01-01',
@@ -32,18 +33,21 @@ describe('PetCareService', () => {
     create.flush({ id: 1 });
 
     service.updateRecord(7, 1, draft).subscribe();
-    expect(http.expectOne('api/pets/7/records/1').request.method).toBe('PUT');
-    http.expectOne('api/pets/7/records/1').flush({ id: 1 });
+    const update = http.expectOne('api/pets/7/records/1');
+    expect(update.request.method).toBe('PUT');
+    update.flush({ id: 1 });
 
     service.deleteRecord(7, 1).subscribe();
-    expect(http.expectOne('api/pets/7/records/1').request.method).toBe('DELETE');
-    http.expectOne('api/pets/7/records/1').flush(null);
+    const deletion = http.expectOne('api/pets/7/records/1');
+    expect(deletion.request.method).toBe('DELETE');
+    deletion.flush(null);
   });
 
   it('lists, adds and deletes weight measurements', () => {
     service.weights(7).subscribe();
-    expect(http.expectOne('api/pets/7/weights').request.method).toBe('GET');
-    http.expectOne('api/pets/7/weights').flush([]);
+    const weights = http.expectOne('api/pets/7/weights');
+    expect(weights.request.method).toBe('GET');
+    weights.flush([]);
 
     service.addWeight(7, '2025-01-01', 4200).subscribe();
     const add = http.expectOne('api/pets/7/weights');
@@ -52,7 +56,8 @@ describe('PetCareService', () => {
     add.flush({ id: 2 });
 
     service.deleteWeight(7, 2).subscribe();
-    expect(http.expectOne('api/pets/7/weights/2').request.method).toBe('DELETE');
-    http.expectOne('api/pets/7/weights/2').flush(null);
+    const deletion = http.expectOne('api/pets/7/weights/2');
+    expect(deletion.request.method).toBe('DELETE');
+    deletion.flush(null);
   });
 });
