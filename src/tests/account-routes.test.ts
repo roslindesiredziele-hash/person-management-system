@@ -132,8 +132,8 @@ it("preserves account data when deletion would cascade-delete another account's 
         "foreign_account_pet_owner_for_delete_test"
     );
     const foreignPet = await db.get<{ id: number }>(
-        \`INSERT INTO pets (name, species, owner_id, created_by)
-         VALUES ('Foreign account pet', 'dog', ?, ?) RETURNING id\`,
+        `INSERT INTO pets (name, species, owner_id, created_by)
+         VALUES ('Foreign account pet', 'dog', ?, ?) RETURNING id`,
         [person.body.id, foreign!.id]
     );
 
