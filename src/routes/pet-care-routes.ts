@@ -53,8 +53,8 @@ petCareRouter.post("/:petId/records", async (req: Request, res: Response) => {
     const value = parsed.value;
     if (value.providerId !== null) {
         const provider = await db.get<{ id: number }>(
-            "SELECT id FROM people WHERE id = ? AND (created_by = ? OR ? = 'admin')",
-            [value.providerId, user.id, user.role]
+            "SELECT people.id FROM people JOIN pets ON pets.id = ? WHERE people.id = ? AND people.created_by = pets.created_by",
+            [petId, value.providerId]
         );
         if (!provider) { res.status(400).json({ error: "wrong providerId" }); return; }
     }
