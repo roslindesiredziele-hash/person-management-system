@@ -64,6 +64,9 @@
         <th>Age</th>
         <th>Pet</th>
         <th>Pets</th>
+        <th>Role</th>
+        <th>Phone</th>
+        <th>Email</th>
         @if (auth.isLoggedIn()) {
           <th>Actions</th>
         }
@@ -78,6 +81,14 @@
             <td data-label="Age"><input aria-label="Edit age" type="number" min="0" step="1" [(ngModel)]="editDraft.age"></td>
             <td data-label="Pet"><input aria-label="Edit pet" [(ngModel)]="editDraft.pet"></td>
             <td data-label="Pets" class="num">{{ p.petCount ?? 0 }}</td>
+            <td data-label="Role">
+              <select aria-label="Edit contact role" [(ngModel)]="editDraft.contactRole">
+                <option value="owner">Owner</option><option value="vet">Veterinarian</option>
+                <option value="sitter">Pet sitter</option><option value="emergency">Emergency contact</option>
+              </select>
+            </td>
+            <td data-label="Phone"><input aria-label="Edit phone" maxlength="32" [(ngModel)]="editDraft.phone"></td>
+            <td data-label="Email"><input aria-label="Edit email" type="email" maxlength="254" [(ngModel)]="editDraft.email"></td>
             <td class="full">
               <div class="row-actions">
                 <button type="button" (click)="saveEdit()">Save</button>
@@ -95,6 +106,9 @@
             <td data-label="Age" class="num">{{ p.age }}</td>
             <td data-label="Pet">{{ p.pet || '---' }}</td>
             <td data-label="Pets" class="num">{{ p.petCount ?? 0 }}</td>
+            <td data-label="Role">{{ p.contactRole || 'owner' }}</td>
+            <td data-label="Phone">{{ p.phone || '---' }}</td>
+            <td data-label="Email">{{ p.email || '---' }}</td>
             @if (auth.isLoggedIn()) {
               <td class="full">
                 <div class="row-actions">
@@ -106,7 +120,7 @@
           }
         </tr>
       } @empty {
-        <tr><td class="empty-cell empty" [attr.colspan]="auth.isLoggedIn() ? 6 : 5">No people found.</td></tr>
+        <tr><td class="empty-cell empty" [attr.colspan]="auth.isLoggedIn() ? 9 : 8">No people found.</td></tr>
       }
     </tbody>
   </table>
