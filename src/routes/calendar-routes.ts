@@ -37,6 +37,7 @@ export function escapeIcsText(value: string): string {
     return value
         .replace(/\\/g, "\\\\")
         .replace(/\r\n|\r|\n/g, "\\n")
+        .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
         .replace(/,/g, "\\,")
         .replace(/;/g, "\\;");
 }
