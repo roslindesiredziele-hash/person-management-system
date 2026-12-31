@@ -49,7 +49,7 @@ describe('GET /api/persons', () => {
 
     it('rejects invalid search text and accepts the maximum search length', async () => {
         expect((await request(app).get('/api/persons').set(auth).query({ q: 'x'.repeat(201) })).status).toBe(400);
-        expect((await request(app).get('/api/persons').set(auth).query({ q: 'bad\\nquery' })).status).toBe(400);
+        expect((await request(app).get('/api/persons').set(auth).query({ q: 'bad\nquery' })).status).toBe(400);
         expect((await request(app).get('/api/persons').set(auth).query({ q: ['one', 'two'] })).status).toBe(400);
         expect((await request(app).get('/api/persons').set(auth).query({ q: 'x'.repeat(200) })).status).toBe(200);
     });
