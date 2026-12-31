@@ -73,6 +73,7 @@ describe("account deletion", () => {
 
         const deleted = await request(app).delete("/api/account").set(auth).send({ password: PASSWORD });
         expect(deleted.status).toBe(204);
+        expect((await request(app).get("/api/auth/me").set(auth)).status).toBe(401);
         expect(await db.get("SELECT id FROM users WHERE id = ?", userId)).toBeUndefined();
         expect(await db.get("SELECT id FROM pets WHERE id = ?", petId)).toBeUndefined();
         expect(await db.get("SELECT id FROM health_records WHERE pet_id = ?", petId)).toBeUndefined();
