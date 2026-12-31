@@ -1,0 +1,14 @@
+.shared-care { max-width: 900px; margin: 0 auto; padding: 1.5rem; }
+.card { margin: 1.25rem 0; padding: 1.25rem; border: 1px solid #d5dbe3; border-radius: 12px; background: white; }
+form, label { display: grid; gap: .45rem; }
+form { gap: .9rem; margin: 1rem 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 1rem; }
+input, select, textarea { width: 100%; padding: .6rem; border: 1px solid #aeb8c5; border-radius: 6px; font: inherit; }
+button { padding: .5rem .8rem; border: 1px solid #7d8998; border-radius: 6px; background: #f7f8fa; cursor: pointer; }
+button.danger { color: #a32121; }
+ul { padding-left: 1.2rem; }
+li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .7rem 0; border-bottom: 1px solid #e6e9ed; }
+.actions { display: flex; gap: .5rem; }
+.error { color: #a32121; }
+.success { color: #17643b; }
+@media (max-width: 600px) { li { align-items: flex-start; flex-direction: column; } }

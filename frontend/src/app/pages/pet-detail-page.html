@@ -4,6 +4,7 @@
     <header>
       <h1>{{ currentPet.name }}</h1>
       <p>{{ currentPet.species }}{{ currentPet.breed ? ' · ' + currentPet.breed : '' }} · {{ currentPet.ownerName }}</p>
+      <p><a [routerLink]="['/pets', petId, 'shared-care']">Manage household, medication and documents</a></p>
     </header>
   } @else {
     <h1>Pet details</h1>
