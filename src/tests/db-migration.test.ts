@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDatabase, migrateLegacyAnimals, migrateSecuritySchema } from "../db.ts";
+import { createDatabase, migrateLegacyAnimals, migrateSecuritySchema, migratePetCareSchema } from "../db.ts";
 
 let migrationDb: ReturnType<typeof createDatabase>;
 
@@ -117,6 +117,8 @@ describe("security schema migration", () => {
         `);
         await migrateSecuritySchema(migrationDb);
         await migrateSecuritySchema(migrationDb);
+        await migratePetCareSchema(migrationDb);
+        await migratePetCareSchema(migrationDb);
 
         const userColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(users)");
         const peopleColumns = await migrationDb.all<{ name: string }[]>("PRAGMA table_info(people)");
@@ -125,13 +127,16 @@ describe("security schema migration", () => {
             "role", "token_version", "mfa_secret_enc", "mfa_enabled", "mfa_recovery_hashes", "mfa_last_counter"
         ]));
         expect(peopleColumns.map((column) => column.name)).toContain("created_by");
-        expect(petColumns.map((column) => column.name)).toContain("created_by");
+        expect(petColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
+            "created_by", "birth_date", "birth_date_estimated", "sex", "neutered",
+            "microchip_number", "colour", "status", "notes"
+        ]));
 
         const tables = await migrationDb.all<{ name: string }[]>(
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         );
         expect(tables.map((table) => table.name)).toEqual(expect.arrayContaining([
-            "audit_log", "rate_limit_buckets", "mfa_login_challenges"
+            "audit_log", "rate_limit_buckets", "mfa_login_challenges", "health_records", "weights"
         ]));
     });
 });
