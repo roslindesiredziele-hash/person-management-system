@@ -41,9 +41,23 @@ function validDate(value: unknown): value is string {
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function hasWellFormedUnicode(value: string): boolean {
+    for (let i = 0; i < value.length; i++) {
+        const code = value.charCodeAt(i);
+        if (code >= 0xD800 && code <= 0xDBFF) {
+            const next = value.charCodeAt(i + 1);
+            if (!(next >= 0xDC00 && next <= 0xDFFF)) return false;
+            i++;
+        } else if (code >= 0xDC00 && code <= 0xDFFF) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function optionalText(value: unknown, max: number): string | null | undefined {
     if (value === undefined || value === null || value === "") return null;
-    if (typeof value !== "string") return undefined;
+    if (typeof value !== "string" || !hasWellFormedUnicode(value)) return undefined;
     const trimmed = value.trim();
     if (!trimmed || trimmed.length > max || /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/u.test(trimmed)) return undefined;
     return trimmed;
