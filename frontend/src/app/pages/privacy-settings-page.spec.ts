@@ -66,7 +66,7 @@ describe("PrivacySettingsPage", () => {
         expect(create.request.body).toEqual({ expiresInDays: 30 });
         create.flush({
             id: 5, expiresAt: "2027-01-30T00:00:00.000Z",
-            path: "/api/calendar/private-token.ics", token: "private-token"
+            path: "/api/calendar/private-token.ics", url: "https://app.example.test/api/calendar/private-token.ics", token: "private-token"
         });
         fixture.detectChanges();
         expect(fixture.nativeElement.textContent).toContain("/api/calendar/private-token.ics");
