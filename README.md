@@ -300,7 +300,7 @@ Marking a repeating care record complete is transactional: the source record is 
 
 **Account data rights**
 - `GET /api/account/export` returns the authenticated account's people, pets, health records, weights, notification settings, share-link metadata, reminders and audit events as JSON. Password hashes, MFA secrets and raw share tokens are excluded.
-- `DELETE /api/account` requires the current password and CSRF proof. It deletes the user's owned people/pets and associated care data, notification settings, reminder/outbox rows and share links in one SQLite transaction. The last administrator account cannot be deleted. The deletion audit event is retained with its actor reference nulled by the foreign key.
+- `DELETE /api/account` requires the current password and CSRF proof. It deletes the user's owned people/pets and associated care data, notification settings, reminder/outbox rows and share links in one SQLite transaction. The last administrator account cannot be deleted. Historical audit events linked to the account are anonymized, and an anonymous deletion event is retained.
 
 **Read-only sharing**
 - A share token contains 256 bits of randomness; only its SHA-256 hash is stored.
