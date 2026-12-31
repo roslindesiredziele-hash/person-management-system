@@ -15,6 +15,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+    await db.run("DELETE FROM rate_limit_buckets WHERE bucket_key LIKE 'notification-settings-write:%'");
     await db.run("DELETE FROM notification_settings WHERE user_id = ?", userId);
     await db.run("DELETE FROM email_outbox WHERE user_id = ?", userId);
     await db.run("DELETE FROM reminders WHERE user_id = ?", userId);
