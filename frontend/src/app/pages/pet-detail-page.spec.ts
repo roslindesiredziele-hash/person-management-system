@@ -54,6 +54,7 @@ describe("PetDetailPage", () => {
             fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>
         );
         const button = buttons.find(item => item.textContent?.includes("Save profile"));
+        if (!button) throw new Error("Save profile button not found");
         button.click();
         const update = http.expectOne("api/pets/7/profile");
         expect(update.request.method).toBe("PUT");
