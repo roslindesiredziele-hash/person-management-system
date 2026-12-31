@@ -189,7 +189,16 @@ petRouter.patch('/:id/ownership', requireAdmin, async (req: Request, res: Respon
     const target = await db.get<{ id: number }>("SELECT id FROM users WHERE id = ?", newOwnerId);
     if (!target) { res.status(400).json({ error: 'Target account not found' }); return; }
     const user = res.locals.user as SessionUser;
-    const result = await db.run("UPDATE pets SET created_by = ? WHERE id = ?", [newOwnerId, id]);
+    let result: { changes: number };
+    try {
+        result = await db.run("UPDATE pets SET created_by = ? WHERE id = ?", [newOwnerId, id]);
+    } catch (error) {
+        if (error instanceof Error && /idx_pets_account_microchip|UNIQUE constraint failed: pets.created_by, pets.microchip_number/.test(error.message)) {
+            res.status(409).json({ error: 'Target account already has a pet with this microchip number' });
+            return;
+        }
+        throw error;
+    }
     if (result.changes === 0) { res.status(404).json({ error: 'Pet not found' }); return; }
     await writeAuditLog(user.id, "pet.transfer", "pet", id, { newOwnerId }, req.ip ?? null);
     res.status(204).end();
