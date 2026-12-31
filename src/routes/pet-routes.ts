@@ -175,10 +175,15 @@ petRouter.put('/:id', async (req: Request, res: Response) => {
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
     const user = res.locals.user as SessionUser;
     const { name, species, breed, age, ownerId, birthDate, birthDateEstimated, sex, neutered, microchipNumber, colour, status, notes } = parsed.value;
+    const currentPet = await db.get<{ created_by: number | null }>(
+        "SELECT created_by FROM pets WHERE id = ? AND (created_by = ? OR ? = 'admin')",
+        [id, user.id, user.role]
+    );
+    if (!currentPet) { res.status(404).json({ error: 'Pet not found' }); return; }
     if (microchipNumber !== null) {
         const duplicate = await db.get<{ id: number }>(
-            "SELECT id FROM pets WHERE created_by = ? AND microchip_number = ? AND id <> ?",
-            [user.id, microchipNumber, id]
+            "SELECT id FROM pets WHERE created_by IS ? AND microchip_number = ? AND id <> ?",
+            [currentPet.created_by, microchipNumber, id]
         );
         if (duplicate) { res.status(409).json({ error: "microchip number already exists in this account" }); return; }
     }
