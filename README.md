@@ -383,7 +383,7 @@ unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
 - Feed metadata is included in account export and is removed with account deletion or by the retention worker.
 
 **Deliberate deferrals**
-- Household membership, medication courses/dose records and private pet documents are implemented on this branch. The current Angular pet-detail screen has not yet been extended with dedicated management forms for these new APIs; clients can use the documented authenticated endpoints.
+- Household membership, medication courses/dose records and private pet documents are implemented in the API and exposed through the Angular pet shared-care page linked from each pet's detail screen.
 
 ## Tests and builds
 
