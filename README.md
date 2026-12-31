@@ -359,7 +359,7 @@ unset BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_PASSWORD
 
 **Private iCalendar subscriptions**
 - An authenticated user can create a feed URL with a 256-bit random token; only the SHA-256 hash is stored.
-- Feed tokens expire after 1–90 days (30 by default), can be revoked, and are rate-limited on public access. Feed paths are redacted from request logs.
+- Feed tokens expire after 1–90 days (30 by default), can be revoked, and are rate-limited on public access. Feed paths are redacted from request logs. Treat the URL as a bearer secret; revoke it immediately if it is exposed.
 - ICS output contains upcoming incomplete care due dates for the account's pets. It omits owner identity, private notes and costs, uses RFC 5545 text escaping and 75-octet line folding, and is sent with `Cache-Control: no-store`.
 - Feed metadata is included in account export and is removed with account deletion or by the retention worker.
 
