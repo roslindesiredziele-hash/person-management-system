@@ -407,6 +407,8 @@ npm audit --audit-level=moderate
 
 Pull requests run the backend and frontend test suites, TypeScript/Angular production builds, and dependency audits. Treat CI results for the exact commit under review as the validation record; historical baseline results do not validate later changes.
 
+Latest successful master CI: [1 January 2027 run](https://github.com/roslindesiredziele-hash/person-management-system/actions/runs/53071184599), commit `cd3b04c`. It passed 148 backend tests across 23 files and 50 frontend tests across 15 files; backend and frontend builds and dependency-audit steps also succeeded. These counts describe that run and may change as tests are added.
+
 ## Repository structure
 
 ~~~text
