@@ -12,6 +12,7 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src"],
+  "include": ["src", "./gendata.ts"],
   "exclude": ["node_modules", "frontend", "vitest.config.ts"]
 }
+
